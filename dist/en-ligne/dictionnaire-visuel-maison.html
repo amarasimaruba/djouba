@@ -2786,6 +2786,10 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   }
 
   window.APP = { boot: boot, state: function () { return S; }, ui: ui, startSession: function (a) { startSession(a); render(); }, session: function () { return session; } };
+  // version web : le service worker garde l'appli sur l'appareil (sans lui, la page marche quand même)
+  if (APP_CONFIG.target === 'web' && typeof navigator !== 'undefined' && navigator.serviceWorker) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* hors HTTPS : pas d'installation */ }); });
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

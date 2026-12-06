@@ -7,7 +7,8 @@
   "scripts": {
     "build": "node build.js",
     "test": "node build.js && node tests/core.test.js && node tests/content.test.js && node tests/pedago.test.js && node tests/ui.test.js && node tests/online.test.js",
-    "test:browser": "node tests/browser.test.js"
+    "test:browser": "node tests/browser.test.js",
+    "test:web": "node tests/web.test.js"
   },
   "devDependencies": {
     "axe-core": "4.10.3",

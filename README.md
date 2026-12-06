@@ -20,6 +20,9 @@ https://claude.ai/artifact/JWZAMSEwfzAzGLxj9Z61uQ
 
 `npm run build` produit les deux versions : `dist/dictionnaire-visuel-maison.html` (hors ligne) et `dist/en-ligne/dictionnaire-visuel-maison.html` (à publier).
 
+## Version web installable (dans Brave, Chrome, Firefox…)
+`dist/web/` contient une version à héberger sur n'importe quel site statique en HTTPS. Une fois ouverte une première fois, elle se garde sur l'appareil et s'ouvre sans Internet ; le menu du navigateur propose « Installer » ou « Ajouter à l'écran d'accueil ». Les données de l'élève restent sur l'appareil. Elle n'est pas encore mise en ligne.
+
 ## Niveaux, apprendre à apprendre et ressources
 - Six niveaux sur chaque objet : débutant (choisir), intermédiaire 1 (trier), intermédiaire 2 (assembler), sous-expert (écrire), expert (auditer), transmetteur (enseigner). Menu « Activité » : `Niveau N · nom : activité`.
 - Avant une activité : prévision facultative du score. Après : bilan (comment, ce qui a aidé), justesse de la prévision, prochaine révision.

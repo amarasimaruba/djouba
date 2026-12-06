@@ -9,6 +9,7 @@ Offline, single-file educational app: a French "visual dictionary" of the house 
 - `npm install` — dev dependencies only (jsdom, axe-core, playwright for tests).
 - `npm run build` — runs blocking checks (`src/checks.js` + `CORE.lint`) then writes `dist/dictionnaire-visuel-maison.html` (offline file) and `dist/en-ligne/dictionnaire-visuel-maison.html` (body-only page with `APP_CONFIG.target = 'artifact'`, published as the private claude.ai artifact https://claude.ai/artifact/JWZAMSEwfzAzGLxj9Z61uQ used on the user's Android tablet; republish it after each change). Build fails on any missing translation, hidden arrow target, duplicate id, low contrast, network call, innerHTML, etc.
 - `npm test` — build + `tests/core.test.js`, `tests/content.test.js`, `tests/ui.test.js` (jsdom + axe-core). Run a single suite with `node tests/<name>.test.js` (ui test needs a fresh build).
+- `npm run build` writes a third output `dist/web/` (index.html + manifest + `sw.js` + icons from `src/web/`, `APP_CONFIG.target = 'web'`): static hosting, installable, works offline via the service worker; `npm run test:web` serves it locally in Chromium and reloads it offline. Not deployed anywhere yet; deploying makes it public, so ask the user first.
 - `npm run test:browser` — Chromium via Playwright (desktop + 390px mobile), writes screenshots to `rapport/captures/`.
 
 ## Architecture

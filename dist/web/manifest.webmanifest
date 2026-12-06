@@ -1,0 +1,16 @@
+{
+  "name": "Mon dictionnaire visuel : la maison",
+  "short_name": "Dico maison",
+  "description": "Dictionnaire visuel du vocabulaire de la maison, en 4 langues, qui fonctionne sans Internet.",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121418",
+  "theme_color": "#121418",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
