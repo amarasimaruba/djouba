@@ -389,7 +389,7 @@ async function test(name, fn) { await fn(); passed++; console.log('  ✓ ' + nam
     change('#viewsel', 'res');
     assert.strictEqual($$('.rescard').length, P.resources.length);
     assert.ok(/ressources affichées/.test($('#rescount').textContent));
-    assert.ok($$('.rescard a.btn').every(function (a) { return a.target === '_blank' && /noopener/.test(a.rel) && /noreferrer/.test(a.rel) && /^https:\/\//.test(a.href); }));
+    assert.ok($$('.rescard a.btn:not([data-browser])').every(function (a) { return a.target === '_blank' && /noopener/.test(a.rel) && /noreferrer/.test(a.rel) && /^https:\/\//.test(a.href); }));
     assert.ok($$('.rescard').every(function (c) { return /Vu dans les résultats|Cité par une autre/.test(c.textContent); }));
     change('#fkind', 'video');
     assert.strictEqual($$('.rescard').length, P.resources.filter(function (r) { return r.kind === 'video'; }).length);

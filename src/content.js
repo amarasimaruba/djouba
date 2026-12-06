@@ -184,6 +184,8 @@ var CONTENT = (function () {
     themeApprendre: L("Apprendre à apprendre", "Aprann aprann", "Learning to learn", "Aprender a aprender"),
     langFr: L("Français", "Fransè", "French", "Francés"),
     langEn: L("Anglais", "Anglè", "English", "Inglés"),
+    resOpenBrave: L("Ouvrir dans Brave", "Louvri nan Brave", "Open in Brave", "Abrir en Brave"),
+    resBraveHelp: L("« Ouvrir dans Brave » marche sur Android si Brave est installé. Sinon, copie l'adresse et colle-la dans le navigateur de ton choix.", "« Louvri nan Brave » mache sou Android si Brave enstale. Si se pa sa, kopye adrès la epi kole l nan navigatè ou chwazi a.", "“Open in Brave” works on Android if Brave is installed. Otherwise, copy the address and paste it into the browser of your choice.", "«Abrir en Brave» funciona en Android si Brave está instalado. Si no, copia la dirección y pégala en el navegador que prefieras."),
     resOpen: L("Ouvrir dans un nouvel onglet", "Louvri nan yon nouvo onglè", "Open in a new tab", "Abrir en una pestaña nueva"),
     resNoUrl: L("Pas d'adresse vérifiée", "Pa gen adrès verifye", "No verified address", "Sin dirección verificada"),
     resStatusSearch: L("Vu dans les résultats de recherche le {date}", "Wè nan rezilta rechèch yo le {date}", "Seen in search results on {date}", "Visto en los resultados de búsqueda el {date}"),

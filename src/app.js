@@ -747,13 +747,20 @@
         el('p', { text: n(r.note) }),
         el('p', { class: 'muted small', text: t(r.status === 'cited' ? 'resStatusCited' : 'resStatusSearch', { date: r.seen }) }),
         r.url
-          ? el('div', { class: 'row' }, [el('a', { class: 'btn', href: r.url, target: '_blank', rel: 'noopener noreferrer', text: t('resOpen') + ' ↗' }), el('code', { class: 'url small', text: r.url })])
+          ? el('div', { class: 'row' }, [el('a', { class: 'btn', href: r.url, target: '_blank', rel: 'noopener noreferrer', text: t('resOpen') + ' ↗' }), el('a', { class: 'btn', 'data-browser': 'brave', href: braveHref(r.url), rel: 'noopener noreferrer', text: t('resOpenBrave') + ' ↗' }), el('code', { class: 'url small', text: r.url })])
           : el('p', { class: 'muted small', text: t('resNoUrl') })
       ]));
     });
     box.appendChild(ul);
+    box.appendChild(el('p', { class: 'muted small', text: t('resBraveHelp') }));
     box.appendChild(el('p', { class: 'warning', text: t('resLimit') }));
     return box;
+  }
+
+  // Android : l'adresse « intent » ouvre la page directement dans Brave.
+  function braveHref(url) {
+    var m = /^https:\/\/(.*)$/.exec(url);
+    return 'intent://' + (m ? m[1] : url) + '#Intent;scheme=https;package=com.brave.browser;end';
   }
 
   function applySettings() {
