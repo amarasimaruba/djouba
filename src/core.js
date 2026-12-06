@@ -225,7 +225,19 @@ var CORE = (function () {
     return { options: shuffle(options, rand), answer: good.map(function (p) { return objId + '.' + p.id; }) };
   }
 
-  /* ---------- Contraste ---------- */
+  /* ---------- Contraste et thème sombre ---------- */
+  // couleurs du thème (mêmes valeurs que --bg et --plate dans template.html)
+  var THEME = { bg: '#121418', plate: '#262A31', lightEdge: '#E8EAED', darkEdge: '#3E2723' };
+  /* éclaircit une couleur vers le blanc (amount entre 0 et 1) */
+  function mix(hex, amount) {
+    var h = hex.replace('#', '');
+    var c = [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); });
+    return '#' + c.map(function (v) { v = Math.round(v + (255 - v) * amount); return (v < 16 ? '0' : '') + v.toString(16); }).join('').toUpperCase();
+  }
+  /* couleur d'une bordure d'objet sur le fond sombre */
+  function accentOnDark(hex) { return mix(hex, 0.4); }
+  /* contour d'une partie : clair si sa couleur se distingue mal du fond de la planche */
+  function partEdge(p) { return p.stroke || (contrastRatio(p.fill, THEME.plate) < 3 ? THEME.lightEdge : THEME.darkEdge); }
   function lum(hex) {
     var h = hex.replace('#', '');
     if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
@@ -285,7 +297,8 @@ var CORE = (function () {
       ['name', 'intro', 'limit', 'misconception'].forEach(function (f) { need4(o[f], o.id + '.' + f); });
       if (!/^Croire que /.test(o.misconception.fr)) errors.push('Idée reçue non cadrée par « Croire que… » : ' + o.id);
       if (contrastRatio(o.color, textOn(o.color)) < 4.5) errors.push('Contraste < 4,5:1 pour la couleur de ' + o.id);
-      if (contrastRatio(o.color, '#FFFFFF') < 3) errors.push('Contraste < 3:1 entre la couleur de ' + o.id + ' et le fond (bordures)');
+      if (contrastRatio(o.color, '#FFFFFF') < 3) errors.push('Contraste < 3:1 entre la couleur de ' + o.id + ' et un texte blanc');
+      if (contrastRatio(accentOnDark(o.color), THEME.bg) < 3) errors.push('Bordure de ' + o.id + ' trop peu visible sur le fond sombre');
       if (o.parts.length < 4 || o.parts.length > 8) errors.push('Nombre de parties hors de 4 à 8 : ' + o.id);
       var partIds = {}, frNames = {};
       o.parts.forEach(function (p) {
@@ -303,6 +316,7 @@ var CORE = (function () {
           }
         });
         if (!p.fill && !p.stroke) errors.push('Partie sans couleur : ' + where);
+        if (!p.fill && contrastRatio(p.stroke, THEME.plate) < 3) errors.push('Trait trop sombre sur la planche sombre : ' + where);
         if (!p.shapes || !p.shapes.length) errors.push('Partie sans dessin : ' + where);
         p.shapes.forEach(function (s) {
           var b = bbox(s);
@@ -468,6 +482,7 @@ var CORE = (function () {
     validate: validate, createAttempt: createAttempt, submitAttempt: submitAttempt, canShowSolution: canShowSolution,
     roomNames: roomNames, buildShowQuestions: buildShowQuestions, buildArrowQuestions: buildArrowQuestions, buildCheckQuestion: buildCheckQuestion,
     contrastRatio: contrastRatio, textOn: textOn, lint: lint,
+    THEME: THEME, mix: mix, accentOnDark: accentOnDark, partEdge: partEdge,
     openStore: openStore, memoryStore: memoryStore,
     crc32: crc32, makeZip: makeZip, readZip: readZip, utf8: utf8, fromUtf8: fromUtf8,
     toCsv: toCsv, defaultState: defaultState, sanitizeState: sanitizeState, objProgress: objProgress

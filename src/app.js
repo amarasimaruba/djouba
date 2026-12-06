@@ -97,7 +97,7 @@
     o.parts.forEach(function (p, i) {
       var g = sv('g', { class: 'part' + (opt.highlight === p.id ? ' hl' : ''), 'data-part': p.id });
       p.shapes.forEach(function (s) {
-        var a = { fill: p.fill || 'none', stroke: p.stroke || '#3E2723', 'stroke-width': p.sw || 1.5, 'stroke-linejoin': 'round' };
+        var a = { fill: p.fill || 'none', stroke: K.partEdge(p), 'stroke-width': p.sw || 1.5, 'stroke-linejoin': 'round' };
         var node = shapeNode(s, a);
         g.appendChild(node);
       });
@@ -214,7 +214,7 @@
     box.appendChild(list);
     if (ui.selected) {
       var p = K.findPart(o, ui.selected);
-      box.appendChild(el('div', { class: 'defcard', style: { borderColor: o.color } }, [
+      box.appendChild(el('div', { class: 'defcard', style: { borderColor: K.accentOnDark(o.color) } }, [
         el('p', { class: 'defword', text: n(p.name) }),
         el('p', { text: n(p.def) }),
         S.lang !== 'fr' ? el('p', { class: 'muted', text: 'FR : ' + p.name.fr }) : null,
@@ -356,7 +356,7 @@
   }
   function galleryList(list) {
     return el('ul', { class: 'gallery' }, list.map(function (o) {
-      return el('li', {}, [el('button', { type: 'button', class: 'card', id: 'card-' + o.id, style: { borderColor: o.color }, onclick: function () { ui.obj = o.id; ui.freeOpen = true; startSession('discover'); render(); } }, [
+      return el('li', {}, [el('button', { type: 'button', class: 'card', id: 'card-' + o.id, style: { borderColor: K.accentOnDark(o.color) }, onclick: function () { ui.obj = o.id; ui.freeOpen = true; startSession('discover'); render(); } }, [
         drawObject(o, { mini: true }),
         el('span', { class: 'cardname', style: { background: o.color, color: K.textOn(o.color) }, text: n(o.name) }),
         el('span', { class: 'muted small', text: badges(o.id) })

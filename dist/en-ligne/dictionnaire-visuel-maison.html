@@ -1,16 +1,18 @@
 <title>Dictionnaire visuel maison</title>
 <style>
 :root {
-  --bg: #FFFDF7; --fg: #1A1A1A; --muted: #4A4A4A; --card: #FFFFFF; --line: #8A8A8A;
-  --ok: #1B5E20; --okbg: #E8F5E9; --ko: #8A1C1C; --kobg: #FDECEA; --sol: #0D3C61; --solbg: #E3F2FD;
-  --focus: #0B57D0; --primary: #1F3A93; --primary-fg: #FFFFFF; --obj: #1F3A93;
+  /* thème sombre unique : fond sombre, texte clair (garder en accord avec CORE.THEME) */
+  color-scheme: dark;
+  --bg: #121418; --fg: #F1F3F4; --muted: #C4C7C5; --card: #1E2228; --line: #8E949C; --plate: #262A31;
+  --ok: #A8E6B4; --okbg: #17331F; --ko: #FFB4AB; --kobg: #3B1714; --sol: #A8D4FF; --solbg: #0F2A44;
+  --warn: #FFE08A; --warnbg: #3A2F0B; --focus: #8AB4F8; --primary: #8AB4F8; --primary-fg: #0B1320; --obj: #8AB4F8;
 }
 html { font-size: 100%; }
 html[data-size="large"] { font-size: 118%; }
 html[data-size="xlarge"] { font-size: 136%; }
 html.dys body { font-family: "OpenDyslexic", "Lexend", "Comic Sans MS", "Verdana", sans-serif; letter-spacing: .04em; word-spacing: .14em; line-height: 1.75; }
-html.hc { --bg: #FFFFFF; --fg: #000000; --muted: #000000; --line: #000000; --primary: #000000; }
-html.hc .part > * { stroke: #000 !important; stroke-width: 2.5px !important; }
+html.hc { --bg: #000000; --card: #000000; --plate: #000000; --fg: #FFFFFF; --muted: #FFFFFF; --line: #FFFFFF; --primary: #FFFFFF; --primary-fg: #000000; }
+html.hc .part > * { stroke: #FFF !important; stroke-width: 2.5px !important; }
 html.hc .label text { font-weight: 700; }
 html.noanim *, html.noanim *::before, html.noanim *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -46,31 +48,31 @@ select { width: 100%; padding: 8px 10px; border: 2px solid var(--line); border-r
 .newprofile label { font-weight: 700; }
 .newprofile input[type=text] { flex: 1 1 200px; min-height: 44px; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); }
 .warning { font-size: .9rem; color: var(--ko); background: var(--kobg); padding: 8px 10px; border-radius: 8px; }
-.autonotice { background: #FFF4CE; color: #3D2E00; border: 1px solid #B38600; padding: 6px 10px; border-radius: 8px; font-size: .92rem; }
+.autonotice { background: var(--warnbg); color: var(--warn); border: 1px solid #B38600; padding: 6px 10px; border-radius: 8px; font-size: .92rem; }
 .stage { margin-top: 12px; background: var(--card); border: 3px solid var(--obj); border-radius: 16px; overflow: hidden; }
 .objhead { padding: 12px 16px; }
 .objhead p { margin: .2rem 0 0; }
 .stage > .register, .stage > .field, .stage > .activity { margin-left: 16px; margin-right: 16px; }
 .register { font-size: .9rem; color: var(--muted); margin-top: 10px; }
 .activity { padding-bottom: 16px; }
-.platewrap { background: #FBF8F0; border: 1px solid #E2DCCB; border-radius: 12px; margin: 10px 0; }
-html.hc .platewrap { background: #FFF; border-color: #000; }
+.platewrap { background: var(--plate); border: 1px solid #3A3F47; border-radius: 12px; margin: 10px 0; }
+html.hc .platewrap { border-color: #FFF; }
 .plate { display: block; width: 100%; height: auto; max-height: 70vh; }
 .plate.mini { width: 100%; max-height: 150px; }
 .part { cursor: default; }
 .part[role=button], .label { cursor: pointer; }
-.part.hl > * { stroke: #000; stroke-width: 4px; filter: drop-shadow(0 0 5px #FFD54F); }
-.leader { stroke: #222; stroke-width: 1.6; fill: none; }
-.arrowhead, .dot { fill: #222; }
-.label text { fill: #111; font-family: inherit; }
-.label.hl text { font-weight: 800; fill: #0B3D91; }
-.label.hl .leader { stroke: #0B3D91; stroke-width: 2.6; }
-.label.mystery text { fill: #B00020; font-weight: 800; }
+.part.hl > * { stroke: #FFD54F; stroke-width: 4px; filter: drop-shadow(0 0 5px #FFD54F); }
+.leader { stroke: #E8EAED; stroke-width: 1.6; fill: none; }
+.arrowhead, .dot { fill: #E8EAED; }
+.label text { fill: var(--fg); font-family: inherit; }
+.label.hl text { font-weight: 800; fill: #FFD54F; }
+.label.hl .leader { stroke: #FFD54F; stroke-width: 2.6; }
+.label.mystery text { fill: #FF8A80; font-weight: 800; }
 .partlist { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 2px solid var(--obj); background: var(--card); color: var(--fg); font: inherit; cursor: pointer; }
 .chip.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.defcard { margin-top: 12px; border-left: 8px solid; padding: 10px 14px; background: #FFFBEA; border-radius: 8px; }
-html.hc .defcard { background: #FFF; border: 3px solid #000; }
+.defcard { margin-top: 12px; border-left: 8px solid; padding: 10px 14px; background: var(--card); border-radius: 8px; }
+html.hc .defcard { border: 3px solid #FFF; }
 .defcard p { margin: .3rem 0; }
 .defword { font-size: 1.3rem; font-weight: 800; }
 .muted { color: var(--muted); }
@@ -86,11 +88,11 @@ html.hc .defcard { background: #FFF; border: 3px solid #000; }
 .qcm legend { font-weight: 700; padding: 0 6px; }
 .cbrow.good label { color: var(--ok); font-weight: 700; }
 .cbrow.bad label { color: var(--ko); text-decoration: line-through; }
-.misconception { background: #FFF4CE; color: #3D2E00; border-radius: 10px; padding: 4px 14px; }
+.misconception { background: var(--warnbg); color: var(--warn); border-radius: 10px; padding: 4px 14px; }
 .roomtitle { font-size: 1.1rem; margin: 18px 0 0; padding: 6px 12px; border-radius: 10px; }
 .objhead .roomtag { margin: 0; font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.roomrow th { background: #F1EDE4; }
-html.hc .roomrow th { background: #FFF; }
+.roomrow th { background: #2A2F37; }
+html.hc .roomrow th { background: #000; }
 .gallery { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .card { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 3px solid; border-radius: 14px; background: var(--card); color: var(--fg); font: inherit; cursor: pointer; }
 .cardname { font-weight: 700; padding: 4px 8px; border-radius: 8px; }
@@ -101,12 +103,12 @@ th, td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
 .mapframe { position: relative; height: 620px; margin-top: 12px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .maplines { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
 .maphint { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; font-size: .8rem; color: var(--muted); pointer-events: none; }
-.mapnode { position: absolute; min-height: 44px; min-width: 44px; max-width: 150px; padding: 6px 10px; border-radius: 22px; border: 2px solid rgba(0,0,0,.55); font: inherit; font-size: .92rem; line-height: 1.2; cursor: grab; touch-action: none; }
+.mapnode { position: absolute; min-height: 44px; min-width: 44px; max-width: 150px; padding: 6px 10px; border-radius: 22px; border: 2px solid rgba(255,255,255,.6); font: inherit; font-size: .92rem; line-height: 1.2; cursor: grab; touch-action: none; }
 .mapnode.center { font-weight: 800; max-width: 170px; }
 .mapnode.branch { font-weight: 800; }
 .mapnode.sub { font-weight: 700; }
 .mapnode.locked { font-weight: 800; }
-.mappanel { position: absolute; left: 10px; right: 10px; bottom: 8px; max-height: 160px; overflow-y: auto; z-index: 5; background: var(--card); color: var(--fg); border: 3px solid var(--fg); border-radius: 12px; padding: 8px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.mappanel { position: absolute; left: 10px; right: 10px; bottom: 8px; max-height: 160px; overflow-y: auto; z-index: 5; background: var(--card); color: var(--fg); border: 3px solid var(--fg); border-radius: 12px; padding: 8px 12px; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
 .mappanel h3 { margin: 0 0 .2rem; font-size: 1rem; }
 .mappanel .btn { min-height: 44px; padding: 4px 14px; }
 .mappanel p { margin: 0 0 .5rem; }
@@ -123,7 +125,7 @@ footer { margin-top: 24px; font-size: .85rem; color: var(--muted); }
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <noscript><p>Cette application a besoin de JavaScript (fonctionne sans Internet).</p></noscript>
 <script>
-var APP_CONFIG = {"version":"0.2.0","module":"maison","target":"artifact"};
+var APP_CONFIG = {"version":"0.3.0","module":"maison","target":"artifact"};
 /* Noyau : textes, géométrie des dessins, moteur d'essais, linter,
  * stockage (IndexedDB avec repli mémoire), ZIP et CSV.
  * Aucune dépendance, aucun accès réseau. */
@@ -351,7 +353,19 @@ var CORE = (function () {
     return { options: shuffle(options, rand), answer: good.map(function (p) { return objId + '.' + p.id; }) };
   }
 
-  /* ---------- Contraste ---------- */
+  /* ---------- Contraste et thème sombre ---------- */
+  // couleurs du thème (mêmes valeurs que --bg et --plate dans template.html)
+  var THEME = { bg: '#121418', plate: '#262A31', lightEdge: '#E8EAED', darkEdge: '#3E2723' };
+  /* éclaircit une couleur vers le blanc (amount entre 0 et 1) */
+  function mix(hex, amount) {
+    var h = hex.replace('#', '');
+    var c = [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); });
+    return '#' + c.map(function (v) { v = Math.round(v + (255 - v) * amount); return (v < 16 ? '0' : '') + v.toString(16); }).join('').toUpperCase();
+  }
+  /* couleur d'une bordure d'objet sur le fond sombre */
+  function accentOnDark(hex) { return mix(hex, 0.4); }
+  /* contour d'une partie : clair si sa couleur se distingue mal du fond de la planche */
+  function partEdge(p) { return p.stroke || (contrastRatio(p.fill, THEME.plate) < 3 ? THEME.lightEdge : THEME.darkEdge); }
   function lum(hex) {
     var h = hex.replace('#', '');
     if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
@@ -411,7 +425,8 @@ var CORE = (function () {
       ['name', 'intro', 'limit', 'misconception'].forEach(function (f) { need4(o[f], o.id + '.' + f); });
       if (!/^Croire que /.test(o.misconception.fr)) errors.push('Idée reçue non cadrée par « Croire que… » : ' + o.id);
       if (contrastRatio(o.color, textOn(o.color)) < 4.5) errors.push('Contraste < 4,5:1 pour la couleur de ' + o.id);
-      if (contrastRatio(o.color, '#FFFFFF') < 3) errors.push('Contraste < 3:1 entre la couleur de ' + o.id + ' et le fond (bordures)');
+      if (contrastRatio(o.color, '#FFFFFF') < 3) errors.push('Contraste < 3:1 entre la couleur de ' + o.id + ' et un texte blanc');
+      if (contrastRatio(accentOnDark(o.color), THEME.bg) < 3) errors.push('Bordure de ' + o.id + ' trop peu visible sur le fond sombre');
       if (o.parts.length < 4 || o.parts.length > 8) errors.push('Nombre de parties hors de 4 à 8 : ' + o.id);
       var partIds = {}, frNames = {};
       o.parts.forEach(function (p) {
@@ -429,6 +444,7 @@ var CORE = (function () {
           }
         });
         if (!p.fill && !p.stroke) errors.push('Partie sans couleur : ' + where);
+        if (!p.fill && contrastRatio(p.stroke, THEME.plate) < 3) errors.push('Trait trop sombre sur la planche sombre : ' + where);
         if (!p.shapes || !p.shapes.length) errors.push('Partie sans dessin : ' + where);
         p.shapes.forEach(function (s) {
           var b = bbox(s);
@@ -594,6 +610,7 @@ var CORE = (function () {
     validate: validate, createAttempt: createAttempt, submitAttempt: submitAttempt, canShowSolution: canShowSolution,
     roomNames: roomNames, buildShowQuestions: buildShowQuestions, buildArrowQuestions: buildArrowQuestions, buildCheckQuestion: buildCheckQuestion,
     contrastRatio: contrastRatio, textOn: textOn, lint: lint,
+    THEME: THEME, mix: mix, accentOnDark: accentOnDark, partEdge: partEdge,
     openStore: openStore, memoryStore: memoryStore,
     crc32: crc32, makeZip: makeZip, readZip: readZip, utf8: utf8, fromUtf8: fromUtf8,
     toCsv: toCsv, defaultState: defaultState, sanitizeState: sanitizeState, objProgress: objProgress
@@ -890,7 +907,7 @@ var CONTENT = (function () {
         { id: 'abatjour', fill: '#FFCC80', shapes: [{ t: 'poly', pts: [[180, 50], [280, 50], [305, 140], [155, 140]] }], a: [230, 95],
           name: L('l\'abat-jour', 'abajou a', 'the lampshade', 'la pantalla'),
           def: L('Le chapeau en tissu qui adoucit la lumière.', 'Chapo an twal ki adousi limyè a.', 'The cloth cover that softens the light.', 'La cubierta de tela que suaviza la luz.') },
-        { id: 'fil', stroke: '#424242', sw: 5, shapes: [{ t: 'line', pts: [[275, 288], [298, 300], [316, 305], [325, 320]] }], a: [300, 300],
+        { id: 'fil', stroke: '#BDBDBD', sw: 5, shapes: [{ t: 'line', pts: [[275, 288], [298, 300], [316, 305], [325, 320]] }], a: [300, 300],
           name: L('le fil', 'fil la', 'the cord', 'el cable'),
           def: L('Le câble qui apporte l\'électricité à la lampe.', 'Kab ki pote elektrisite bay lanp lan.', 'The cable that brings electricity to the lamp.', 'El hilo que lleva la electricidad a la lámpara.') },
         { id: 'pied', fill: '#78909C', shapes: [{ t: 'rect', x: 223, y: 165, w: 14, h: 112 }], a: [230, 250],
@@ -1204,7 +1221,7 @@ var MINDMAP = (function () {
       return node;
     }
 
-    var center = addNode({ id: 'center', kind: 'center', label: data.center.label, color: '#1A1A1A', textColor: '#FFFFFF', title: data.center.label, info: data.center.info });
+    var center = addNode({ id: 'center', kind: 'center', label: data.center.label, color: '#F1F3F4', textColor: '#121418', title: data.center.label, info: data.center.info });
     var minWH = Math.min(w, h), path = data.path || [];
     center.x = w / 2; center.y = h / 2;
     var KINDS = ['branch', 'sub', 'leaf'];
@@ -1310,7 +1327,7 @@ var MINDMAP = (function () {
         var line = document.createElementNS(NS, 'line');
         line.setAttribute('x1', l[0].x); line.setAttribute('y1', l[0].y);
         line.setAttribute('x2', l[1].x); line.setAttribute('y2', l[1].y);
-        line.setAttribute('stroke', l[2]);
+        line.setAttribute('stroke', mix(l[2], 0.4));
         line.setAttribute('stroke-width', l[0] === center ? 5 : 3);
         line.setAttribute('stroke-linecap', 'round');
         svg.appendChild(line);
@@ -1502,7 +1519,7 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     o.parts.forEach(function (p, i) {
       var g = sv('g', { class: 'part' + (opt.highlight === p.id ? ' hl' : ''), 'data-part': p.id });
       p.shapes.forEach(function (s) {
-        var a = { fill: p.fill || 'none', stroke: p.stroke || '#3E2723', 'stroke-width': p.sw || 1.5, 'stroke-linejoin': 'round' };
+        var a = { fill: p.fill || 'none', stroke: K.partEdge(p), 'stroke-width': p.sw || 1.5, 'stroke-linejoin': 'round' };
         var node = shapeNode(s, a);
         g.appendChild(node);
       });
@@ -1619,7 +1636,7 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     box.appendChild(list);
     if (ui.selected) {
       var p = K.findPart(o, ui.selected);
-      box.appendChild(el('div', { class: 'defcard', style: { borderColor: o.color } }, [
+      box.appendChild(el('div', { class: 'defcard', style: { borderColor: K.accentOnDark(o.color) } }, [
         el('p', { class: 'defword', text: n(p.name) }),
         el('p', { text: n(p.def) }),
         S.lang !== 'fr' ? el('p', { class: 'muted', text: 'FR : ' + p.name.fr }) : null,
@@ -1761,7 +1778,7 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   }
   function galleryList(list) {
     return el('ul', { class: 'gallery' }, list.map(function (o) {
-      return el('li', {}, [el('button', { type: 'button', class: 'card', id: 'card-' + o.id, style: { borderColor: o.color }, onclick: function () { ui.obj = o.id; ui.freeOpen = true; startSession('discover'); render(); } }, [
+      return el('li', {}, [el('button', { type: 'button', class: 'card', id: 'card-' + o.id, style: { borderColor: K.accentOnDark(o.color) }, onclick: function () { ui.obj = o.id; ui.freeOpen = true; startSession('discover'); render(); } }, [
         drawObject(o, { mini: true }),
         el('span', { class: 'cardname', style: { background: o.color, color: K.textOn(o.color) }, text: n(o.name) }),
         el('span', { class: 'muted small', text: badges(o.id) })

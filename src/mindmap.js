@@ -64,7 +64,7 @@ var MINDMAP = (function () {
       return node;
     }
 
-    var center = addNode({ id: 'center', kind: 'center', label: data.center.label, color: '#1A1A1A', textColor: '#FFFFFF', title: data.center.label, info: data.center.info });
+    var center = addNode({ id: 'center', kind: 'center', label: data.center.label, color: '#F1F3F4', textColor: '#121418', title: data.center.label, info: data.center.info });
     var minWH = Math.min(w, h), path = data.path || [];
     center.x = w / 2; center.y = h / 2;
     var KINDS = ['branch', 'sub', 'leaf'];
@@ -170,7 +170,7 @@ var MINDMAP = (function () {
         var line = document.createElementNS(NS, 'line');
         line.setAttribute('x1', l[0].x); line.setAttribute('y1', l[0].y);
         line.setAttribute('x2', l[1].x); line.setAttribute('y2', l[1].y);
-        line.setAttribute('stroke', l[2]);
+        line.setAttribute('stroke', mix(l[2], 0.4));
         line.setAttribute('stroke-width', l[0] === center ? 5 : 3);
         line.setAttribute('stroke-linecap', 'round');
         svg.appendChild(line);

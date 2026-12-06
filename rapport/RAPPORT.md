@@ -1,4 +1,10 @@
-# Rapport de livraison : dictionnaire visuel « la maison » (v0.2.0)
+# Rapport de livraison : dictionnaire visuel « la maison » (v0.3.0)
+
+## Nouveautés de la v0.3.0
+- Thème sombre partout : fond sombre, texte clair (vue guidée, galerie, carte mentale, exercices, panneaux, planches de dessin). Le contraste renforcé passe en noir pur et blanc.
+- Contours des dessins, flèches et étiquettes éclaircis ; bordures des objets et traits de la carte éclaircis pour rester visibles sur le fond sombre.
+- Le build refuse désormais un trait trop sombre sur la planche et une bordure d'objet peu visible sur le fond sombre.
+- Vérifié : 44 tests jsdom et 16 tests Chromium (axe avec contraste, ordinateur et mobile 390 px) réussis.
 
 ## Nouveautés de la v0.2.0
 - **La cuisine** : vue d'ensemble (le réfrigérateur, la cuisinière, la hotte, le placard, le plan de travail, l'évier, le robinet), **la cuisinière** (7 parties) et **le réfrigérateur** ouvert (6 parties).

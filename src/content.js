@@ -287,7 +287,7 @@ var CONTENT = (function () {
         { id: 'abatjour', fill: '#FFCC80', shapes: [{ t: 'poly', pts: [[180, 50], [280, 50], [305, 140], [155, 140]] }], a: [230, 95],
           name: L('l\'abat-jour', 'abajou a', 'the lampshade', 'la pantalla'),
           def: L('Le chapeau en tissu qui adoucit la lumière.', 'Chapo an twal ki adousi limyè a.', 'The cloth cover that softens the light.', 'La cubierta de tela que suaviza la luz.') },
-        { id: 'fil', stroke: '#424242', sw: 5, shapes: [{ t: 'line', pts: [[275, 288], [298, 300], [316, 305], [325, 320]] }], a: [300, 300],
+        { id: 'fil', stroke: '#BDBDBD', sw: 5, shapes: [{ t: 'line', pts: [[275, 288], [298, 300], [316, 305], [325, 320]] }], a: [300, 300],
           name: L('le fil', 'fil la', 'the cord', 'el cable'),
           def: L('Le câble qui apporte l\'électricité à la lampe.', 'Kab ki pote elektrisite bay lanp lan.', 'The cable that brings electricity to the lamp.', 'El hilo que lleva la electricidad a la lámpara.') },
         { id: 'pied', fill: '#78909C', shapes: [{ t: 'rect', x: 223, y: 165, w: 14, h: 112 }], a: [230, 250],

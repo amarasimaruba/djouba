@@ -31,6 +31,7 @@ Dans chaque exercice : **aide 1** après le 1er échec, **aide 2** après le 2e,
 ## Affichage et accessibilité
 - Trois affichages : **guidé** (pas à pas, menu groupé par pièce), **libre** (galerie rangée par pièce), **carte mentale** à trois niveaux (pièces → objets → parties). Les bulles se déplacent à la souris, au doigt ou au clavier ; les mots d'un objet restent cachés tant que l'élève n'a pas ouvert « Découvrir » pour cet objet.
 - Dans le QCM, les intrus viennent toujours d'une **autre pièce** et ne portent jamais un nom présent dans la pièce de l'objet. Par exemple, « le robinet » n'est jamais un intrus pour la cuisine.
+- Thème sombre : fond sombre et texte clair sur tous les écrans (contraste vérifié par axe dans Chromium).
 - Réglages : taille du texte, police adaptée à la dyslexie, contraste renforcé, sans animation.
 - Une couleur par objet (contraste vérifié), cibles tactiles d'au moins 44 px, pas de défilement horizontal à 390 px.
 
