@@ -43,7 +43,9 @@ async function axe(page, where) {
 }
 
 (async function () {
-  var browser = await chromium.launch();
+  // Chromium préinstallé (/opt/pw-browsers/chromium) s'il existe, sinon celui de Playwright
+  var exe = fs.existsSync('/opt/pw-browsers/chromium') && fs.statSync('/opt/pw-browsers/chromium').isFile() ? '/opt/pw-browsers/chromium' : undefined;
+  var browser = await chromium.launch(exe ? { executablePath: exe } : {});
   var errors = [];
   var configs = [{ name: 'ordinateur', vp: { width: 1100, height: 900 } }, { name: 'mobile', vp: { width: 390, height: 844 }, mobile: true }];
   for (var c = 0; c < configs.length; c++) {

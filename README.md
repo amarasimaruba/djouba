@@ -9,6 +9,17 @@ Application éducative **hors ligne** (un seul fichier HTML) pour apprendre le c
   - *La salle de bain* : la salle de bain (vue d'ensemble), le lavabo, les toilettes.
 - **4 langues :** français (langue source), kréyòl, anglais, espagnol. Ces trois dernières sont des traductions automatiques marquées **[auto]**, à faire relire.
 
+## Sur la tablette (Android)
+Une version en ligne est publiée sur une page claude.ai **privée** :
+https://claude.ai/artifact/JWZAMSEwfzAzGLxj9Z61uQ
+
+- Ouvrez ce lien dans Chrome sur la tablette, connecté au même compte Claude. Pour l'avoir comme une appli : menu ⋮ → « Ajouter à l'écran d'accueil ».
+- Chaque nouvelle version est publiée au même lien : la tablette est à jour dès qu'on recharge la page.
+- La progression reste dans le navigateur de la tablette et ne passe pas d'un appareil à l'autre. Sur cette page en ligne, les téléchargements sont bloqués (pas d'export ZIP ni CSV), mais on peut y restaurer une sauvegarde ZIP faite avec le fichier hors ligne.
+- La page en ligne a besoin d'Internet pour s'ouvrir. Pour un usage sans connexion, copiez `dist/dictionnaire-visuel-maison.html` sur la tablette et ouvrez-le avec Chrome.
+
+`npm run build` produit les deux versions : `dist/dictionnaire-visuel-maison.html` (hors ligne) et `dist/en-ligne/dictionnaire-visuel-maison.html` (à publier).
+
 ## Activités (par objet)
 1. **Découvrir** : planche fléchée complète. Toucher un mot ou une partie affiche sa définition et permet de l'écouter (si l'appareil a une voix pour la langue).
 2. **Montre-moi** : un mot est donné, l'élève touche la bonne partie du dessin.

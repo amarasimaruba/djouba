@@ -7,7 +7,7 @@ Offline, single-file educational app: a French "visual dictionary" of the house 
 
 ## Commands
 - `npm install` — dev dependencies only (jsdom, axe-core, playwright for tests).
-- `npm run build` — runs blocking checks (`src/checks.js` + `CORE.lint`) then writes `dist/dictionnaire-visuel-maison.html`. Build fails on any missing translation, hidden arrow target, duplicate id, low contrast, network call, innerHTML, etc.
+- `npm run build` — runs blocking checks (`src/checks.js` + `CORE.lint`) then writes `dist/dictionnaire-visuel-maison.html` (offline file) and `dist/en-ligne/dictionnaire-visuel-maison.html` (body-only page with `APP_CONFIG.target = 'artifact'`, published as the private claude.ai artifact https://claude.ai/artifact/JWZAMSEwfzAzGLxj9Z61uQ used on the user's Android tablet; republish it after each change). Build fails on any missing translation, hidden arrow target, duplicate id, low contrast, network call, innerHTML, etc.
 - `npm test` — build + `tests/core.test.js`, `tests/content.test.js`, `tests/ui.test.js` (jsdom + axe-core). Run a single suite with `node tests/<name>.test.js` (ui test needs a fresh build).
 - `npm run test:browser` — Chromium via Playwright (desktop + 390px mobile), writes screenshots to `rapport/captures/`.
 
@@ -21,4 +21,5 @@ Offline, single-file educational app: a French "visual dictionary" of the house 
 ## Conventions
 - QCM intruders come only from other rooms and never share a name with anything in the object's room (`CORE.roomNames`).
 - Every learner-facing string must exist in fr/ht/en/es; misconceptions start with "Croire que"; French part names start with an article.
+- Never use prompt()/alert()/confirm() or rely on downloads in the online version: the artifact sandbox ignores them (`CAN_DOWNLOAD` hides export buttons there).
 - Keep the two-hints-before-solution rule, dropdowns over free inputs, real checkboxes for multiple choice, ≥44px targets.

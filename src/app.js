@@ -9,6 +9,7 @@
   var session = null;
   var svgCount = 0;
   var root, live;
+  var CAN_DOWNLOAD = APP_CONFIG.target !== 'artifact';
 
   /* ---------- Outils ---------- */
   function t(key, vars) { return K.fmt(K.tr(C.ui[key], S.lang), vars); }
@@ -445,8 +446,8 @@
         var f = files.filter(function (x) { return x.name === 'sauvegarde.json'; })[0];
         var st = f && K.sanitizeState(JSON.parse(K.fromUtf8(f.data)));
         if (!st) throw new Error('invalide');
-        S = st; save(); ui.notice = ''; render(); say(t('importOk'));
-      } catch (e) { say(t('importFail')); alert(t('importFail')); }
+        S = st; save(); ui.notice = ''; ui.dataMsg = t('importOk'); render(); say(t('importOk'));
+      } catch (e) { ui.dataMsg = t('importFail'); say(t('importFail')); render(); }
     };
     reader.readAsArrayBuffer(file);
   }
@@ -480,6 +481,29 @@
       })));
   }
 
+  function renderNewProfile() {
+    function create(e) {
+      e.preventDefault();
+      var input = document.getElementById('pseudo');
+      var pseudo = (input.value || '').trim().slice(0, 40);
+      if (!pseudo) { ui.profileMsg = t('pseudoEmpty'); say(ui.profileMsg); render(); return; }
+      var id = 'p' + Date.now();
+      S.profiles.push({ id: id, pseudo: pseudo });
+      S.current = id; ui.newProfile = false; ui.profileMsg = '';
+      save(); startSession('discover'); render();
+      var sel = document.getElementById('profsel'); if (sel) sel.focus();
+    }
+    return el('form', { class: 'panel newprofile', id: 'newprofile', onsubmit: create }, [
+      el('label', { for: 'pseudo', text: t('pseudoPrompt') }),
+      el('div', { class: 'row' }, [
+        el('input', { type: 'text', id: 'pseudo', maxlength: '40', autocomplete: 'off' }),
+        el('button', { type: 'submit', class: 'btn primary', id: 'pseudook', text: t('create') }),
+        el('button', { type: 'button', class: 'btn', id: 'pseudocancel', text: t('cancel'), onclick: function () { ui.newProfile = false; render(); } })
+      ]),
+      ui.profileMsg ? el('p', { class: 'feedback info', text: ui.profileMsg }) : null
+    ]);
+  }
+
   function renderHeader() {
     var profOpts = S.profiles.map(function (p) { return [p.id, p.pseudo || t('guest')]; }).concat([['__new', t('newProfile')]]);
     var file = el('input', { type: 'file', id: 'importfile', accept: '.zip,application/zip', class: 'sr-only', onchange: function (e) { if (e.target.files[0]) importZip(e.target.files[0]); } });
@@ -492,14 +516,14 @@
           render();
         }),
         select('profsel', t('profile'), profOpts, S.current, function (v) {
-          if (v === '__new') {
-            var pseudo = (prompt(t('pseudoPrompt')) || '').trim().slice(0, 40);
-            if (pseudo) { var id = 'p' + Date.now(); S.profiles.push({ id: id, pseudo: pseudo }); S.current = id; }
-          } else S.current = v;
+          // pas de prompt() : il est bloqué dans certains cadres (page en ligne) ; champ dans la page
+          if (v === '__new') { ui.newProfile = true; ui.profileMsg = ''; ui.focusPseudo = true; render(); return; }
+          S.current = v; ui.newProfile = false;
           save(); startSession('discover'); render();
         }),
         select('viewsel', t('view'), [['guided', t('viewGuided')], ['free', t('viewFree')], ['map', t('viewMap')]], S.view, function (v) { S.view = v; ui.freeOpen = false; save(); render(); })
       ]),
+      ui.newProfile ? renderNewProfile() : null,
       el('details', { class: 'panel', id: 'settings', open: ui.settingsOpen }, [
         el('summary', { text: t('settings'), onclick: function () { ui.settingsOpen = !ui.settingsOpen; } }),
         select('sizesel', t('textSize'), [['normal', t('sizeNormal')], ['large', t('sizeLarge')], ['xlarge', t('sizeXLarge')]], S.settings.size, function (v) { S.settings.size = v; save(); render(); }),
@@ -508,11 +532,13 @@
       el('details', { class: 'panel', id: 'datapanel', open: ui.dataOpen }, [
         el('summary', { text: t('progress') + ' · ' + t('data'), onclick: function () { ui.dataOpen = !ui.dataOpen; } }),
         renderProgress(),
+        ui.dataMsg ? el('p', { class: 'feedback info', role: 'status', text: ui.dataMsg }) : null,
+        CAN_DOWNLOAD ? null : el('p', { class: 'muted', text: t('noDownload') }),
         el('div', { class: 'row' }, [
-          el('button', { type: 'button', class: 'btn', id: 'expzip', text: t('exportZip'), onclick: exportZip }),
+          CAN_DOWNLOAD ? el('button', { type: 'button', class: 'btn', id: 'expzip', text: t('exportZip'), onclick: exportZip }) : null,
           el('label', { for: 'importfile', class: 'btn', id: 'impzip', tabindex: '0', role: 'button', onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } } }, [t('importZip')]),
           file,
-          el('button', { type: 'button', class: 'btn', id: 'expcsv', text: t('exportCsv'), onclick: exportCsv })
+          CAN_DOWNLOAD ? el('button', { type: 'button', class: 'btn', id: 'expcsv', text: t('exportCsv'), onclick: exportCsv }) : null
         ]),
         el('p', { class: 'warning', text: t('csvWarning') })
       ]),
@@ -531,6 +557,7 @@
     else main.appendChild(renderGuided());
     root.appendChild(main);
     root.appendChild(el('footer', { text: t('footer') + ' · v' + APP_CONFIG.version }));
+    if (ui.focusPseudo) { ui.focusPseudo = false; focusId = 'pseudo'; }
     if (focusId) {
       var f = document.getElementById(focusId);
       if (f) f.focus();

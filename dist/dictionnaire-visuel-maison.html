@@ -48,6 +48,9 @@ select { width: 100%; padding: 8px 10px; border: 2px solid var(--line); border-r
 .cbrow { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
 .cbrow input { width: 26px; height: 26px; margin: 0; flex: none; accent-color: var(--primary); }
 .cbrow label { display: flex; align-items: center; flex: 1; cursor: pointer; }
+.newprofile { padding-block: 10px; }
+.newprofile label { font-weight: 700; }
+.newprofile input[type=text] { flex: 1 1 200px; min-height: 44px; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); }
 .warning { font-size: .9rem; color: var(--ko); background: var(--kobg); padding: 8px 10px; border-radius: 8px; }
 .autonotice { background: #FFF4CE; color: #3D2E00; border: 1px solid #B38600; padding: 6px 10px; border-radius: 8px; font-size: .92rem; }
 .stage { margin-top: 12px; background: var(--card); border: 3px solid var(--obj); border-radius: 16px; overflow: hidden; }
@@ -128,7 +131,7 @@ footer { margin-top: 24px; font-size: .85rem; color: var(--muted); }
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <noscript><p>Cette application a besoin de JavaScript (fonctionne sans Internet).</p></noscript>
 <script>
-var APP_CONFIG = {"version":"0.2.0","module":"maison"};
+var APP_CONFIG = {"version":"0.2.0","module":"maison","target":"file"};
 /* Noyau : textes, géométrie des dessins, moteur d'essais, linter,
  * stockage (IndexedDB avec repli mémoire), ZIP et CSV.
  * Aucune dépendance, aucun accès réseau. */
@@ -696,6 +699,10 @@ var CONTENT = (function () {
     mapLocked: L('À découvrir : ouvre d\'abord « Découvrir » pour cet objet.', 'Pou dekouvri : louvri « Dekouvri » pou objè sa a anvan.', 'To discover: open “Discover” for this object first.', 'Por descubrir: abre primero «Descubrir» para este objeto.'),
     partLabel: L('Partie {n}', 'Pati {n}', 'Part {n}', 'Parte {n}'),
     question: L('Question {n} / {total}', 'Kesyon {n} / {total}', 'Question {n} / {total}', 'Pregunta {n} / {total}'),
+    create: L('Créer', 'Kreye', 'Create', 'Crear'),
+    cancel: L('Annuler', 'Anile', 'Cancel', 'Cancelar'),
+    pseudoEmpty: L('Écris d\'abord un pseudonyme.', 'Ekri yon tinon anvan.', 'Type a nickname first.', 'Escribe primero un seudónimo.'),
+    noDownload: L('Sur cette page en ligne, les téléchargements sont bloqués : pour sauvegarder en ZIP ou exporter le CSV, utilisez le fichier HTML hors ligne. La restauration d\'une sauvegarde fonctionne ici.', 'Sou paj sa a, telechajman bloke : pou sovgade an ZIP oswa ekspòte CSV la, sèvi ak fichye HTML la san Entènèt. Ou ka retabli yon sovgad isit la.', 'Downloads are blocked on this online page: to back up as ZIP or export the CSV, use the offline HTML file. Restoring a backup works here.', 'En esta página en línea las descargas están bloqueadas: para guardar en ZIP o exportar el CSV, usa el archivo HTML sin conexión. Restaurar una copia sí funciona aquí.'),
     backGallery: L('Retour à la galerie', 'Retounen nan galri a', 'Back to the gallery', 'Volver a la galería'),
     activityNext: L('Activité suivante', 'Aktivite apre a', 'Next activity', 'Actividad siguiente'),
     mapCenter: L('La maison et ses objets', 'Kay la ak objè li yo', 'The house and its objects', 'La casa y sus objetos'),
@@ -1415,6 +1422,7 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   var session = null;
   var svgCount = 0;
   var root, live;
+  var CAN_DOWNLOAD = APP_CONFIG.target !== 'artifact';
 
   /* ---------- Outils ---------- */
   function t(key, vars) { return K.fmt(K.tr(C.ui[key], S.lang), vars); }
@@ -1851,8 +1859,8 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
         var f = files.filter(function (x) { return x.name === 'sauvegarde.json'; })[0];
         var st = f && K.sanitizeState(JSON.parse(K.fromUtf8(f.data)));
         if (!st) throw new Error('invalide');
-        S = st; save(); ui.notice = ''; render(); say(t('importOk'));
-      } catch (e) { say(t('importFail')); alert(t('importFail')); }
+        S = st; save(); ui.notice = ''; ui.dataMsg = t('importOk'); render(); say(t('importOk'));
+      } catch (e) { ui.dataMsg = t('importFail'); say(t('importFail')); render(); }
     };
     reader.readAsArrayBuffer(file);
   }
@@ -1886,6 +1894,29 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
       })));
   }
 
+  function renderNewProfile() {
+    function create(e) {
+      e.preventDefault();
+      var input = document.getElementById('pseudo');
+      var pseudo = (input.value || '').trim().slice(0, 40);
+      if (!pseudo) { ui.profileMsg = t('pseudoEmpty'); say(ui.profileMsg); render(); return; }
+      var id = 'p' + Date.now();
+      S.profiles.push({ id: id, pseudo: pseudo });
+      S.current = id; ui.newProfile = false; ui.profileMsg = '';
+      save(); startSession('discover'); render();
+      var sel = document.getElementById('profsel'); if (sel) sel.focus();
+    }
+    return el('form', { class: 'panel newprofile', id: 'newprofile', onsubmit: create }, [
+      el('label', { for: 'pseudo', text: t('pseudoPrompt') }),
+      el('div', { class: 'row' }, [
+        el('input', { type: 'text', id: 'pseudo', maxlength: '40', autocomplete: 'off' }),
+        el('button', { type: 'submit', class: 'btn primary', id: 'pseudook', text: t('create') }),
+        el('button', { type: 'button', class: 'btn', id: 'pseudocancel', text: t('cancel'), onclick: function () { ui.newProfile = false; render(); } })
+      ]),
+      ui.profileMsg ? el('p', { class: 'feedback info', text: ui.profileMsg }) : null
+    ]);
+  }
+
   function renderHeader() {
     var profOpts = S.profiles.map(function (p) { return [p.id, p.pseudo || t('guest')]; }).concat([['__new', t('newProfile')]]);
     var file = el('input', { type: 'file', id: 'importfile', accept: '.zip,application/zip', class: 'sr-only', onchange: function (e) { if (e.target.files[0]) importZip(e.target.files[0]); } });
@@ -1898,14 +1929,14 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
           render();
         }),
         select('profsel', t('profile'), profOpts, S.current, function (v) {
-          if (v === '__new') {
-            var pseudo = (prompt(t('pseudoPrompt')) || '').trim().slice(0, 40);
-            if (pseudo) { var id = 'p' + Date.now(); S.profiles.push({ id: id, pseudo: pseudo }); S.current = id; }
-          } else S.current = v;
+          // pas de prompt() : il est bloqué dans certains cadres (page en ligne) ; champ dans la page
+          if (v === '__new') { ui.newProfile = true; ui.profileMsg = ''; ui.focusPseudo = true; render(); return; }
+          S.current = v; ui.newProfile = false;
           save(); startSession('discover'); render();
         }),
         select('viewsel', t('view'), [['guided', t('viewGuided')], ['free', t('viewFree')], ['map', t('viewMap')]], S.view, function (v) { S.view = v; ui.freeOpen = false; save(); render(); })
       ]),
+      ui.newProfile ? renderNewProfile() : null,
       el('details', { class: 'panel', id: 'settings', open: ui.settingsOpen }, [
         el('summary', { text: t('settings'), onclick: function () { ui.settingsOpen = !ui.settingsOpen; } }),
         select('sizesel', t('textSize'), [['normal', t('sizeNormal')], ['large', t('sizeLarge')], ['xlarge', t('sizeXLarge')]], S.settings.size, function (v) { S.settings.size = v; save(); render(); }),
@@ -1914,11 +1945,13 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
       el('details', { class: 'panel', id: 'datapanel', open: ui.dataOpen }, [
         el('summary', { text: t('progress') + ' · ' + t('data'), onclick: function () { ui.dataOpen = !ui.dataOpen; } }),
         renderProgress(),
+        ui.dataMsg ? el('p', { class: 'feedback info', role: 'status', text: ui.dataMsg }) : null,
+        CAN_DOWNLOAD ? null : el('p', { class: 'muted', text: t('noDownload') }),
         el('div', { class: 'row' }, [
-          el('button', { type: 'button', class: 'btn', id: 'expzip', text: t('exportZip'), onclick: exportZip }),
+          CAN_DOWNLOAD ? el('button', { type: 'button', class: 'btn', id: 'expzip', text: t('exportZip'), onclick: exportZip }) : null,
           el('label', { for: 'importfile', class: 'btn', id: 'impzip', tabindex: '0', role: 'button', onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } } }, [t('importZip')]),
           file,
-          el('button', { type: 'button', class: 'btn', id: 'expcsv', text: t('exportCsv'), onclick: exportCsv })
+          CAN_DOWNLOAD ? el('button', { type: 'button', class: 'btn', id: 'expcsv', text: t('exportCsv'), onclick: exportCsv }) : null
         ]),
         el('p', { class: 'warning', text: t('csvWarning') })
       ]),
@@ -1937,6 +1970,7 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     else main.appendChild(renderGuided());
     root.appendChild(main);
     root.appendChild(el('footer', { text: t('footer') + ' · v' + APP_CONFIG.version }));
+    if (ui.focusPseudo) { ui.focusPseudo = false; focusId = 'pseudo'; }
     if (focusId) {
       var f = document.getElementById(focusId);
       if (f) f.focus();
