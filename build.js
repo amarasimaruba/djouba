@@ -6,7 +6,7 @@ var pkg = require('./package.json');
 
 var dir = path.join(__dirname, 'src');
 function read(f) { return fs.readFileSync(path.join(dir, f), 'utf8'); }
-var sources = { 'core.js': read('core.js'), 'content.js': read('content.js'), 'mindmap.js': read('mindmap.js'), 'app.js': read('app.js') };
+var sources = { 'core.js': read('core.js'), 'content.js': read('content.js'), 'pedagogie.js': read('pedagogie.js'), 'mindmap.js': read('mindmap.js'), 'app.js': read('app.js') };
 
 var errors = checks.run(sources);
 if (errors.length) {
@@ -18,7 +18,7 @@ if (errors.length) {
 function assemble(target) {
   var config = 'var APP_CONFIG = ' + JSON.stringify({ version: pkg.version, module: 'maison', target: target }) + ';';
   var html = read('template.html');
-  var parts = { CONFIG: config, CORE: sources['core.js'], CONTENT: sources['content.js'], MAP: sources['mindmap.js'], APP: sources['app.js'] };
+  var parts = { CONFIG: config, CORE: sources['core.js'], CONTENT: sources['content.js'], PEDAGO: sources['pedagogie.js'], MAP: sources['mindmap.js'], APP: sources['app.js'] };
   Object.keys(parts).forEach(function (k) {
     if (html.indexOf('{{' + k + '}}') === -1) { console.error('Emplacement {{' + k + '}} absent du modèle'); process.exit(1); }
     html = html.split('{{' + k + '}}').join(function () { return parts[k]; }());

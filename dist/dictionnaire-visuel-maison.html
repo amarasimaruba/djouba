@@ -106,6 +106,27 @@ html.hc .roomrow th { background: #000; }
 table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 caption { text-align: left; font-weight: 700; padding: 6px 0; }
 th, td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+.levelinfo { margin: 6px 16px 0; }
+.matchrows { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 10px 0; }
+.textin { min-height: 44px; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); width: 100%; }
+.auditlist { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.auditrow { padding: 8px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); }
+.auditrow.bad { border-color: var(--ko); background: var(--kobg); color: var(--ko); }
+.bilan h3 { margin-top: .4rem; }
+.duelist { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.duerow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); }
+.levellist li { margin: .3rem 0; }
+.tips, .resources { margin-top: 12px; }
+.reslist { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 12px; }
+.rescard { border: 2px solid var(--line); border-radius: 14px; background: var(--card); padding: 4px 14px 12px; }
+.rescard h3 { margin: .6rem 0 .2rem; overflow-wrap: anywhere; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin: .3rem 0; }
+.badge { padding: 2px 10px; border-radius: 12px; border: 1px solid var(--line); font-size: .82rem; color: var(--fg); background: var(--plate); }
+.badge.lic-ccbysa, .badge.lic-cc { border-color: var(--ok); color: var(--ok); background: var(--okbg); }
+.badge.lic-check, .badge.lic-paid { border-color: #B38600; color: var(--warn); background: var(--warnbg); }
+.url { overflow-wrap: anywhere; color: var(--muted); }
+a { color: var(--focus); }
+a.btn { color: var(--fg); text-decoration: none; }
 .mapframe { position: relative; height: 620px; margin-top: 12px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .maplines { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; }
 .maphint { position: absolute; left: 10px; right: 10px; bottom: 8px; margin: 0; font-size: .8rem; color: var(--muted); pointer-events: none; }
@@ -133,7 +154,7 @@ footer { margin-top: 24px; font-size: .85rem; color: var(--muted); }
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 <noscript><p>Cette application a besoin de JavaScript (fonctionne sans Internet).</p></noscript>
 <script>
-var APP_CONFIG = {"version":"0.3.0","module":"maison","target":"file"};
+var APP_CONFIG = {"version":"0.4.0","module":"maison","target":"file"};
 /* Noyau : textes, géométrie des dessins, moteur d'essais, linter,
  * stockage (IndexedDB avec repli mémoire), ZIP et CSV.
  * Aucune dépendance, aucun accès réseau. */
@@ -359,6 +380,178 @@ var CORE = (function () {
     var options = good.map(function (p) { return { key: objId + '.' + p.id, name: p.name, good: true }; })
       .concat(intruders.map(function (it) { return { key: it.obj.id + '.' + it.part.id, name: it.part.name, good: false, from: it.obj.id }; }));
     return { options: shuffle(options, rand), answer: good.map(function (p) { return objId + '.' + p.id; }) };
+  }
+
+
+  /* ---------- Niveaux 3 à 6 : assembler, écrire, auditer, transmettre ---------- */
+  var GRADED = ['show', 'arrow', 'check', 'match', 'write', 'audit', 'teach'];
+  var REVIEW_DAYS = [1, 3, 7, 14, 30];
+  var ARTICLES = /^(le |la |les |l'|un |une |el |los |las |the |a |an )/;
+  /* Clé de comparaison indulgente : minuscules, sans accents, sans article, espaces unifiés. */
+  function answerKey(str, lang) {
+    var s = String(str === undefined || str === null ? '' : str).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    s = s.replace(/[’‘`]/g, '\'').replace(/\s+/g, ' ').trim();
+    s = s.replace(ARTICLES, '').trim();
+    if (lang === 'ht') s = s.replace(/ (la|a|an|lan|nan|yo)$/, '').trim();
+    return s;
+  }
+  validate.typed = function (given, expectedName, lang) {
+    var g = answerKey(given, lang);
+    return g !== '' && g === answerKey(expectedName, lang);
+  };
+  /* Compare deux tables {clé: valeur} : combien de lignes justes, lesquelles sont fausses. */
+  function matchResult(given, expected) {
+    var wrong = [], total = 0;
+    Object.keys(expected).forEach(function (k) {
+      total += 1;
+      if (given && given[k] !== undefined && given[k] !== '' && given[k] === expected[k]) return;
+      wrong.push(k);
+    });
+    return { right: total - wrong.length, total: total, wrong: wrong, ok: wrong.length === 0 };
+  }
+  validate.match = function (given, expected) { return matchResult(given, expected).ok; };
+
+  /* Niveau 3 : relier jusqu'à 5 mots à leur définition (menus déroulants). */
+  function buildMatchQuestion(obj, rand) {
+    var ids = shuffle(obj.parts.map(function (p) { return p.id; }), rand).slice(0, 5);
+    return { rows: ids, options: shuffle(ids.slice(), rand) };
+  }
+  /* Niveau 4 : écrire le nom de 5 parties au plus. */
+  function buildWriteQuestions(obj, rand) {
+    return shuffle(obj.parts.map(function (p) { return p.id; }), rand).slice(0, 5);
+  }
+  /* Niveau 5 : 3 lignes « mot : définition », une seule fausse (définition d'une 4e partie absente de la liste). */
+  function buildAuditQuestions(obj, rand, count) {
+    var out = [], used = {};
+    for (var q = 0; q < count; q++) {
+      var ids = shuffle(obj.parts.map(function (p) { return p.id; }), rand);
+      var rows = ids.slice(0, 3), donor = ids[3];
+      var key = rows.slice().sort().join() + donor;
+      if (used[key] && q > 0) { ids = ids.slice(1).concat(ids[0]); rows = ids.slice(0, 3); donor = ids[3]; }
+      used[rows.slice().sort().join() + donor] = true;
+      var wrong = Math.floor(rand() * 3);
+      out.push({ rows: rows.map(function (id, i) { return { part: id, defOf: i === wrong ? donor : id }; }), wrong: wrong, donor: donor });
+    }
+    return out;
+  }
+  /* Niveau 6 : 1) ordonner les 4 étapes d'enseignement ; 2) choisir le bon retour à un élève. */
+  function buildTeachQuestions(obj, rand, stepIds, optionIds, goodId) {
+    var ids = shuffle(obj.parts.map(function (p) { return p.id; }), rand);
+    return [
+      { kind: 'steps', order: shuffle(stepIds.slice(), rand), expected: stepIds.reduce(function (m, id, i) { m[id] = String(i + 1); return m; }, {}) },
+      { kind: 'feedback', said: ids[0], target: ids[1], options: shuffle(optionIds.slice(), rand), good: goodId }
+    ];
+  }
+
+  /* ---------- Révision espacée (boîtes de Leitner) et étalonnage ---------- */
+  function dayKey(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function nextReview(prev, score, total, nowMs) {
+    var box = prev && prev.box ? prev.box : 0;
+    box = total > 0 && score / total >= 0.8 ? Math.min(box + 1, REVIEW_DAYS.length) : 1;
+    return { box: box, due: dayKey(nowMs + REVIEW_DAYS[box - 1] * 86400000) };
+  }
+  function dueReviews(state, profileId, today, objects) {
+    var out = [], prog = state.progress[profileId] || {};
+    objects.forEach(function (o) {
+      var po = prog[o.id] || {};
+      GRADED.forEach(function (a) {
+        var r = po[a] && po[a].review;
+        if (r && typeof r.due === 'string' && r.due <= today) out.push({ obj: o.id, act: a, due: r.due, box: r.box });
+      });
+    });
+    return out.sort(function (x, y) { return x.due < y.due ? -1 : x.due > y.due ? 1 : (x.obj + x.act < y.obj + y.act ? -1 : 1); });
+  }
+  function calibrationKind(pred, score) { return pred === score ? 'exact' : pred > score ? 'over' : 'under'; }
+  function calibrationSummary(state, profileId, objects) {
+    var r = { n: 0, exact: 0, over: 0, under: 0 }, prog = state.progress[profileId] || {};
+    objects.forEach(function (o) {
+      GRADED.forEach(function (a) {
+        var e = (prog[o.id] || {})[a];
+        if (e && e.done && typeof e.pred === 'number') { r.n += 1; r[calibrationKind(e.pred, e.score)] += 1; }
+      });
+    });
+    return r;
+  }
+  /* Niveau conseillé : le premier niveau dont une activité n'est pas terminée. */
+  function recommendedLevel(state, profileId, objId, levels) {
+    var po = (state.progress[profileId] || {})[objId] || {};
+    for (var i = 0; i < levels.length; i++) {
+      if (levels[i].acts.some(function (a) { return !(po[a] && po[a].done); })) return levels[i].id;
+    }
+    return levels[levels.length - 1].id;
+  }
+
+  /* ---------- Ressources : filtre par menus déroulants ('' = tout) ---------- */
+  function filterResources(list, f) {
+    return list.filter(function (r) {
+      return (!f.kind || r.kind === f.kind) && (!f.lic || r.lic === f.lic) && (!f.level || String(r.level) === String(f.level)) &&
+        (!f.lang || r.lang === f.lang) && (!f.theme || r.theme === f.theme);
+    });
+  }
+
+  /* ---------- Contrôles du contenu pédagogique (bloquants au build) ---------- */
+  function lintPedago(P, content) {
+    var errors = [];
+    function need4(entry, where) {
+      LANG_IDS.forEach(function (l) {
+        if (!entry || typeof entry[l] !== 'string' || entry[l].trim() === '') errors.push('Traduction manquante [' + l + '] : ' + where);
+      });
+      if (entry && typeof entry.fr === 'string') {
+        var ph = (entry.fr.match(/\{\w+\}/g) || []).sort().join();
+        LANG_IDS.forEach(function (l) {
+          if ((String(entry[l]).match(/\{\w+\}/g) || []).sort().join() !== ph) errors.push('Variables différentes [' + l + '] : ' + where);
+        });
+      }
+    }
+    var acts = content.activities.filter(function (a) { return a !== 'discover'; });
+    var seen = {};
+    if (P.levels.length !== 6) errors.push('Il faut 6 niveaux (débutant à transmetteur)');
+    P.levels.forEach(function (lv, i) {
+      if (lv.id !== i + 1) errors.push('Niveaux non numérotés dans l\'ordre : ' + lv.id);
+      ['name', 'verb', 'goal'].forEach(function (f) { need4(lv[f], 'levels.' + lv.id + '.' + f); });
+      lv.acts.forEach(function (a) {
+        if (acts.indexOf(a) === -1) errors.push('Niveau ' + lv.id + ' : activité inconnue ' + a);
+        if (seen[a]) errors.push('Activité dans deux niveaux : ' + a);
+        seen[a] = true;
+      });
+    });
+    acts.forEach(function (a) { if (!seen[a]) errors.push('Activité sans niveau : ' + a); });
+    P.teachSteps.forEach(function (st) { need4(st.text, 'teachSteps.' + st.id); });
+    if (P.teachSteps.length !== 4) errors.push('Il faut 4 étapes d\'enseignement');
+    var goods = P.feedbackOptions.filter(function (o) { return o.good; });
+    if (goods.length !== 1) errors.push('Il faut exactement 1 bon retour à l\'élève');
+    P.feedbackOptions.forEach(function (o) { need4(o.text, 'feedbackOptions.' + o.id); });
+    P.strategies.forEach(function (st) { need4(st.label, 'strategies.' + st.id); });
+    var resIds = {}, urls = {};
+    var KINDS = ['bib', 'web', 'video'], LICS = ['ccbysa', 'cc', 'free', 'paid', 'check'], THEMES = ['lexique', 'apprendre'];
+    P.resources.forEach(function (r) {
+      if (resIds[r.id]) errors.push('Ressource en double : ' + r.id);
+      resIds[r.id] = true;
+      if (KINDS.indexOf(r.kind) === -1) errors.push('Type de ressource inconnu : ' + r.id);
+      if (LICS.indexOf(r.lic) === -1) errors.push('Licence inconnue : ' + r.id);
+      if (THEMES.indexOf(r.theme) === -1) errors.push('Thème inconnu : ' + r.id);
+      if ([1, 2, 3].indexOf(r.level) === -1) errors.push('Niveau de ressource hors 1 à 3 : ' + r.id);
+      if (['fr', 'en'].indexOf(r.lang) === -1) errors.push('Langue de ressource inconnue : ' + r.id);
+      if (!r.title || !r.by || !r.year) errors.push('Fiche incomplète (titre, auteur, année) : ' + r.id);
+      if (r.url !== null) {
+        if (!/^https:\/\/[^\s]+$/.test(r.url)) errors.push('Adresse non https : ' + r.id);
+        if (urls[r.url]) errors.push('Adresse en double : ' + r.id);
+        urls[r.url] = true;
+      } else if (r.status !== 'cited') errors.push('Ressource sans adresse : seule une ressource « cited » peut en être privée : ' + r.id);
+      if (['search', 'page', 'cited'].indexOf(r.status) === -1) errors.push('Statut inconnu : ' + r.id);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.seen)) errors.push('Date de consultation invalide : ' + r.id);
+      if (r.kind === 'video' && !r.dur) errors.push('Vidéo sans durée : ' + r.id);
+      need4(r.note, 'resources.' + r.id + '.note');
+    });
+    P.experts.forEach(function (e) {
+      ['name', 'principle', 'app', 'limit'].forEach(function (f) { need4(e[f], 'experts.' + e.id + '.' + f); });
+      (e.res || []).forEach(function (id) { if (!resIds[id]) errors.push('Expert ' + e.id + ' : ressource inconnue ' + id); });
+    });
+    if (P.experts.length < 6) errors.push('Il faut au moins 6 experts (neurosciences, mémoire, métacognition, pédagogie, lexique, accessibilité)');
+    if (P.resources.filter(function (r) { return r.kind === 'bib'; }).length < 3) errors.push('Bibliographie trop courte');
+    if (P.resources.filter(function (r) { return r.kind === 'web'; }).length < 3) errors.push('Webographie trop courte');
+    if (P.resources.filter(function (r) { return r.kind === 'video'; }).length < 3) errors.push('Vidéographie trop courte');
+    return errors;
   }
 
   /* ---------- Contraste et thème sombre ---------- */
@@ -593,7 +786,7 @@ var CORE = (function () {
     if (!s || typeof s !== 'object' || s.version !== 1 || !Array.isArray(s.profiles) || !s.profiles.length) return null;
     var out = d;
     if (LANG_IDS.indexOf(s.lang) !== -1) out.lang = s.lang;
-    if (['guided', 'free', 'map'].indexOf(s.view) !== -1) out.view = s.view;
+    if (['guided', 'free', 'map', 'tips', 'res'].indexOf(s.view) !== -1) out.view = s.view;
     out.profiles = s.profiles.filter(function (p) { return p && typeof p.id === 'string'; }).map(function (p) {
       return { id: p.id.slice(0, 40), pseudo: String(p.pseudo || '').slice(0, 40) };
     });
@@ -608,7 +801,7 @@ var CORE = (function () {
   }
   function objProgress(state, profileId, objId) {
     var p = state.progress[profileId] || (state.progress[profileId] = {});
-    return p[objId] || (p[objId] = { seen: false, show: null, arrow: null, check: null });
+    return p[objId] || (p[objId] = { seen: false, show: null, arrow: null, check: null, match: null, write: null, audit: null, teach: null });
   }
 
   return {
@@ -618,6 +811,10 @@ var CORE = (function () {
     validate: validate, createAttempt: createAttempt, submitAttempt: submitAttempt, canShowSolution: canShowSolution,
     roomNames: roomNames, buildShowQuestions: buildShowQuestions, buildArrowQuestions: buildArrowQuestions, buildCheckQuestion: buildCheckQuestion,
     contrastRatio: contrastRatio, textOn: textOn, lint: lint,
+    GRADED: GRADED, REVIEW_DAYS: REVIEW_DAYS, answerKey: answerKey, matchResult: matchResult,
+    buildMatchQuestion: buildMatchQuestion, buildWriteQuestions: buildWriteQuestions, buildAuditQuestions: buildAuditQuestions, buildTeachQuestions: buildTeachQuestions,
+    dayKey: dayKey, nextReview: nextReview, dueReviews: dueReviews, calibrationKind: calibrationKind, calibrationSummary: calibrationSummary, recommendedLevel: recommendedLevel,
+    filterResources: filterResources, lintPedago: lintPedago,
     THEME: THEME, mix: mix, accentOnDark: accentOnDark, partEdge: partEdge,
     openStore: openStore, memoryStore: memoryStore,
     crc32: crc32, makeZip: makeZip, readZip: readZip, utf8: utf8, fromUtf8: fromUtf8,
@@ -727,6 +924,106 @@ var CONTENT = (function () {
     mapRoomInfo: L('{n} objets à découvrir. Touche la bulle pour les afficher ou les cacher.', '{n} objè pou dekouvri. Touche bul la pou montre oswa kache yo.', '{n} objects to discover. Tap the bubble to show or hide them.', '{n} objetos que descubrir. Toca la burbuja para mostrarlos u ocultarlos.'),
     mapBranchInfo: L('{n} parties à connaître. Touche la bulle pour les afficher ou les cacher.', '{n} pati pou konnen. Touche bul la pou montre oswa kache yo.', '{n} parts to learn. Tap the bubble to show or hide them.', '{n} partes que aprender. Toca la burbuja para mostrarlas u ocultarlas.'),
     activityCol: L('Activité', 'Aktivite', 'Activity', 'Actividad'),
+    viewTips: L("Mieux apprendre", "Aprann pi byen", "Learn better", "Aprender mejor"),
+    viewRes: L("Ressources", "Resous", "Resources", "Recursos"),
+    level: L("Niveau", "Nivo", "Level", "Nivel"),
+    levelRecommended: L("Niveau conseillé pour cet objet : {n} · {name}", "Nivo nou konseye pou objè sa a : {n} · {name}", "Suggested level for this object: {n} · {name}", "Nivel sugerido para este objeto: {n} · {name}"),
+    levelGoal: L("Objectif : {goal}", "Objektif : {goal}", "Goal: {goal}", "Objetivo: {goal}"),
+    actMatch: L("Assemble", "Asanble", "Assemble", "Ensambla"),
+    actWrite: L("Écris le mot", "Ekri mo a", "Write the word", "Escribe la palabra"),
+    actAudit: L("Repère l'erreur", "Jwenn erè a", "Spot the mistake", "Detecta el error"),
+    actTeach: L("Enseigne", "Anseye", "Teach", "Enseña"),
+    matchPrompt: L("Relie chaque mot à sa définition avec les menus.", "Rakonte chak mo ak definisyon li ak meni yo.", "Match each word with its definition using the menus.", "Une cada palabra con su definición usando los menús."),
+    matchDefFor: L("Définition de {word}", "Definisyon {word}", "Definition of {word}", "Definición de {word}"),
+    hintMatchCount: L("{n} réponses sur {total} sont justes.", "{n} repons sou {total} bon.", "{n} answers out of {total} are right.", "{n} respuestas de {total} son correctas."),
+    hintMatchWrong: L("À revoir : {words}.", "Pou revwa : {words}.", "To check again: {words}.", "Para revisar: {words}."),
+    matchIncomplete: L("Choisis une définition pour chaque mot.", "Chwazi yon definisyon pou chak mo.", "Choose a definition for every word.", "Elige una definición para cada palabra."),
+    writePrompt: L("Écris le nom de la partie montrée par la flèche.", "Ekri non pati flèch la montre a.", "Write the name of the part the arrow points to.", "Escribe el nombre de la parte que señala la flecha."),
+    writeLabel: L("Ton mot", "Mo ou a", "Your word", "Tu palabra"),
+    writeEmpty: L("Écris d'abord un mot.", "Ekri yon mo anvan.", "Write a word first.", "Escribe primero una palabra."),
+    writeIndulgent: L("La vérification ignore les accents, les majuscules et l'article. L'enseignant a le dernier mot.", "Verifikasyon an pa konsidere aksan, majiskil ak atik la. Pwofesè a gen dènye mo a.", "The check ignores accents, capital letters and the article. The teacher has the last word.", "La comprobación ignora los acentos, las mayúsculas y el artículo. El docente tiene la última palabra."),
+    hintLength: L("Il a {n} lettres, sans l'article.", "Li gen {n} lèt, san atik la.", "It has {n} letters, without the article.", "Tiene {n} letras, sin el artículo."),
+    auditPrompt: L("Une seule définition est fausse. Laquelle ?", "Se yon sèl definisyon ki fo. Kilès ?", "Only one definition is wrong. Which one?", "Solo una definición es falsa. ¿Cuál?"),
+    auditChoose: L("Ligne fausse", "Liy ki fo a", "Wrong line", "Línea falsa"),
+    auditLine: L("Ligne {n}", "Liy {n}", "Line {n}", "Línea {n}"),
+    hintAudit1: L("La définition fausse décrit une partie qui n'est pas dans la liste.", "Definisyon ki fo a dekri yon pati ki pa nan lis la.", "The wrong definition describes a part that is not in the list.", "La definición falsa describe una parte que no está en la lista."),
+    hintAudit2: L("La ligne {n} est juste.", "Liy {n} la bon.", "Line {n} is right.", "La línea {n} es correcta."),
+    solutionAudit: L("Ligne {n} : cette définition décrit en fait « {word} ».", "Liy {n} : definisyon sa a dekri an reyalite « {word} ».", "Line {n}: this definition really describes “{word}”.", "Línea {n}: esta definición describe en realidad «{word}»."),
+    teachStepsPrompt: L("Tu es enseignant·e. Mets les 4 étapes dans l'ordre (1 = la première).", "Ou se pwofesè. Mete 4 etap yo nan lòd (1 = premye a).", "You are the teacher. Put the 4 steps in order (1 = the first).", "Eres docente. Pon los 4 pasos en orden (1 = el primero)."),
+    stepRank: L("Rang de l'étape", "Ran etap la", "Rank of the step", "Posición del paso"),
+    hintTeach1: L("{n} étapes sur {total} sont à la bonne place.", "{n} etap sou {total} nan bon plas.", "{n} steps out of {total} are in the right place.", "{n} pasos de {total} están en su sitio."),
+    hintTeach2: L("La première étape est : {step}", "Premye etap la se : {step}", "The first step is: {step}", "El primer paso es: {step}"),
+    teachFeedbackPrompt: L("Un élève regarde la flèche de « {b} » et dit « {a} ». Quel retour lui donnes-tu ?", "Yon elèv gade flèch « {b} » epi li di « {a} ». Ki retou ou ba li ?", "A pupil looks at the arrow for “{b}” and says “{a}”. What feedback do you give?", "Un alumno mira la flecha de «{b}» y dice «{a}». ¿Qué respuesta le das?"),
+    hintTeachFb1: L("Un bon retour ne donne pas tout de suite la réponse.", "Yon bon retou pa bay repons lan touswit.", "Good feedback does not give the answer straight away.", "Una buena respuesta no da la solución enseguida."),
+    hintTeachFb2: L("Il part de ce que l'élève a dit et le ramène à la définition du mot.", "Li pati sou sa elèv la di epi li mennen l tounen sou definisyon mo a.", "It starts from what the pupil said and leads back to the word's definition.", "Parte de lo que dijo el alumno y lo lleva a la definición de la palabra."),
+    predictLabel: L("Avant de commencer : combien de réponses du premier coup penses-tu réussir ? (facultatif)", "Anvan ou kòmanse : konbyen repons ou panse ou ap reyisi premye fwa ? (opsyonèl)", "Before you start: how many answers do you think you will get right first time? (optional)", "Antes de empezar: ¿cuántas respuestas crees acertar a la primera? (opcional)"),
+    predictNone: L("Je ne sais pas", "Mwen pa konnen", "I don't know", "No lo sé"),
+    calibExact: L("Tu avais prévu {pred}, tu as eu {score} : ta prévision était juste. Bravo !", "Ou te prevwa {pred}, ou jwenn {score} : previzyon ou a te bon. Bravo !", "You predicted {pred} and got {score}: your prediction was spot on. Well done!", "Habías previsto {pred} y has sacado {score}: tu previsión fue exacta. ¡Muy bien!"),
+    calibOver: L("Tu avais prévu {pred}, tu as eu {score} : tu étais un peu trop sûr·e. Relis les aides avant de recommencer.", "Ou te prevwa {pred}, ou jwenn {score} : ou te twò sèten. Re-li èd yo anvan ou rekòmanse.", "You predicted {pred} and got {score}: you were a little over-confident. Re-read the hints before starting again.", "Habías previsto {pred} y has sacado {score}: estabas un poco demasiado seguro. Relee las pistas antes de empezar de nuevo."),
+    calibUnder: L("Tu avais prévu {pred}, tu as eu {score} : tu es meilleur·e que tu ne le pensais !", "Ou te prevwa {pred}, ou jwenn {score} : ou pi bon pase sa ou te panse !", "You predicted {pred} and got {score}: you are better than you thought!", "Habías previsto {pred} y has sacado {score}: ¡eres mejor de lo que pensabas!"),
+    bilanTitle: L("Mon bilan", "Bilan mwen", "My review", "Mi balance"),
+    bilanHow: L("Comment as-tu réussi ?", "Kijan ou reyisi ?", "How did you do?", "¿Cómo te ha ido?"),
+    howAlone: L("Réussi seul·e", "Mwen reyisi poukont mwen", "Done on my own", "Lo hice solo"),
+    howHelped: L("Réussi avec de l'aide", "Mwen reyisi ak èd", "Done with help", "Lo hice con ayuda"),
+    howReview: L("À revoir", "Pou revwa", "To review", "Para repasar"),
+    bilanHelp: L("Qu'est-ce qui t'a aidé ?", "Kisa ki te ede w ?", "What helped you?", "¿Qué te ayudó?"),
+    bilanNone: L("Choisis…", "Chwazi…", "Choose…", "Elige…"),
+    bilanSaved: L("Bilan enregistré.", "Bilan anrejistre.", "Review saved.", "Balance guardado."),
+    reviewNext: L("Prochaine révision conseillée : {date}.", "Pwochen revizyon nou konseye : {date}.", "Next suggested review: {date}.", "Próximo repaso sugerido: {date}."),
+    recallMode: L("Mode rappel : cacher les noms", "Mòd rapèl : kache non yo", "Recall mode: hide the names", "Modo recuerdo: ocultar los nombres"),
+    recallHint: L("Touche une partie du dessin, cherche son nom dans ta tête, puis regarde la réponse.", "Touche yon pati nan desen an, chèche non li nan tèt ou, apre sa gade repons lan.", "Tap a part of the picture, try to find its name in your head, then look at the answer.", "Toca una parte del dibujo, busca su nombre en tu cabeza y luego mira la respuesta."),
+    tipsTitle: L("Mieux apprendre", "Aprann pi byen", "Learn better", "Aprender mejor"),
+    tipsIntro: L("Ce que la recherche dit, et comment l'appli s'en sert. Chaque expert donne aussi sa limite.", "Sa rechèch la di, ak kijan aplikasyon an sèvi ak li. Chak ekspè bay limit li tou.", "What research says, and how the app uses it. Each expert also states a limit.", "Lo que dice la investigación y cómo la usa la aplicación. Cada experto indica también su límite."),
+    reviewDueTitle: L("À revoir aujourd'hui", "Pou revwa jodi a", "To review today", "Para repasar hoy"),
+    reviewNone: L("Rien à revoir aujourd'hui. Après une réussite, l'exercice revient 1, 3, 7, 14 puis 30 jours plus tard.", "Pa gen anyen pou revwa jodi a. Apre yon siksè, egzèsis la tounen 1, 3, 7, 14 epi 30 jou apre.", "Nothing to review today. After a success, an exercise comes back 1, 3, 7, 14 then 30 days later.", "Nada que repasar hoy. Tras un acierto, el ejercicio vuelve 1, 3, 7, 14 y 30 días después."),
+    reviewGo: L("Réviser", "Revize", "Review", "Repasar"),
+    reviewItem: L("{object} · {activity} (prévu le {date})", "{object} · {activity} (prevwa pou {date})", "{object} · {activity} (due {date})", "{object} · {activity} (previsto el {date})"),
+    calibTitle: L("Ma justesse", "Jistès mwen", "How well I predict", "Mi acierto al prever"),
+    calibSummary: L("Sur {n} prévisions : {exact} justes, {over} trop optimistes, {under} trop prudentes.", "Sou {n} previzyon : {exact} jis, {over} twò optimis, {under} twò pridan.", "Out of {n} predictions: {exact} exact, {over} too optimistic, {under} too cautious.", "De {n} previsiones: {exact} exactas, {over} demasiado optimistas, {under} demasiado prudentes."),
+    calibNone: L("Pas encore de prévision : choisis ton score avant une activité.", "Poko gen previzyon : chwazi nòt ou anvan yon aktivite.", "No predictions yet: choose your score before an activity.", "Aún no hay previsiones: elige tu puntuación antes de una actividad."),
+    expertsTitle: L("Le conseil d'experts", "Konsèy ekspè yo", "The expert panel", "El consejo de expertos"),
+    expertPrinciple: L("Ce que dit la recherche", "Sa rechèch la di", "What research says", "Lo que dice la investigación"),
+    expertApp: L("Dans l'appli", "Nan aplikasyon an", "In the app", "En la aplicación"),
+    expertMore: L("Pour aller plus loin", "Pou ale pi lwen", "To go further", "Para profundizar"),
+    resTitle: L("Bibliographie, webographie, vidéographie", "Bibliyografi, wèbografi, videyografi", "Bibliography, webography, videography", "Bibliografía, webgrafía, videografía"),
+    resIntro: L("Les liens s'ouvrent dans un nouvel onglet et demandent Internet : l'appli reste hors ligne. Les titres gardent leur langue d'origine.", "Lyen yo louvri nan yon nouvo onglè epi yo mande Entènèt : aplikasyon an rete san Entènèt. Tit yo kenbe lang orijinal yo.", "Links open in a new tab and need the Internet: the app itself stays offline. Titles keep their original language.", "Los enlaces se abren en una pestaña nueva y necesitan Internet: la aplicación sigue sin conexión. Los títulos conservan su idioma original."),
+    resLimit: L("Limite : liste courte. Aucune vidéo libre de droit sur le vocabulaire de la maison n'a été trouvée et vérifiée. « Gratuit » ne veut pas dire « libre de droit ».", "Limit : lis kout. Nou pa jwenn ni verifye videyo gratis ak dwa lib sou vokabilè kay la. « Gratis » pa vle di « dwa lib ».", "Limit: short list. No rights-free video on house vocabulary was found and checked. “Free” does not mean “free of rights”.", "Límite: lista corta. No se ha encontrado ni comprobado ningún vídeo libre de derechos sobre el vocabulario de la casa. «Gratuito» no significa «libre de derechos»."),
+    fKind: L("Type", "Tip", "Type", "Tipo"),
+    fLic: L("Licence", "Lisans", "Licence", "Licencia"),
+    fLevel: L("Niveau", "Nivo", "Level", "Nivel"),
+    fLang: L("Langue", "Lang", "Language", "Idioma"),
+    fTheme: L("Thème", "Tèm", "Theme", "Tema"),
+    fAll: L("Tout", "Tout", "All", "Todo"),
+    kindBib: L("Bibliographie", "Bibliyografi", "Bibliography", "Bibliografía"),
+    kindWeb: L("Webographie", "Wèbografi", "Webography", "Webgrafía"),
+    kindVideo: L("Vidéographie", "Videyografi", "Videography", "Videografía"),
+    licCcbysa: L("Creative Commons BY-SA", "Creative Commons BY-SA", "Creative Commons BY-SA", "Creative Commons BY-SA"),
+    licCc: L("Creative Commons (variante à vérifier)", "Creative Commons (varyan pou verifye)", "Creative Commons (variant to check)", "Creative Commons (variante por comprobar)"),
+    licFree: L("Gratuit, droits réservés", "Gratis, dwa rezève", "Free, rights reserved", "Gratuito, derechos reservados"),
+    licPaid: L("Payant (à emprunter en bibliothèque)", "Peye (anprente l nan bibliyotèk)", "Paid (borrow from a library)", "De pago (pedir en biblioteca)"),
+    licCheck: L("Licence ou accès à vérifier", "Lisans oswa aksè pou verifye", "Licence or access to check", "Licencia o acceso por comprobar"),
+    resLvl1: L("Débutant", "Débutan", "Beginner", "Principiante"),
+    resLvl2: L("Intermédiaire", "Entèmedyè", "Intermediate", "Intermedio"),
+    resLvl3: L("Expert", "Ekspè", "Expert", "Experto"),
+    themeLexique: L("Vocabulaire de la maison", "Vokabilè kay la", "House vocabulary", "Vocabulario de la casa"),
+    themeApprendre: L("Apprendre à apprendre", "Aprann aprann", "Learning to learn", "Aprender a aprender"),
+    langFr: L("Français", "Fransè", "French", "Francés"),
+    langEn: L("Anglais", "Anglè", "English", "Inglés"),
+    resOpen: L("Ouvrir dans un nouvel onglet", "Louvri nan yon nouvo onglè", "Open in a new tab", "Abrir en una pestaña nueva"),
+    resNoUrl: L("Pas d'adresse vérifiée", "Pa gen adrès verifye", "No verified address", "Sin dirección verificada"),
+    resStatusSearch: L("Vu dans les résultats de recherche le {date}", "Wè nan rezilta rechèch yo le {date}", "Seen in search results on {date}", "Visto en los resultados de búsqueda el {date}"),
+    resStatusCited: L("Cité par une autre ressource, non ouvert ({date}) : à vérifier", "Yon lòt resous site l, pa louvri ({date}) : pou verifye", "Cited by another resource, not opened ({date}): to check", "Citado por otro recurso, no abierto ({date}): por comprobar"),
+    resCount: L("{n} ressources affichées", "{n} resous afiche", "{n} resources shown", "{n} recursos mostrados"),
+    resNone: L("Aucune ressource ne correspond à ces filtres.", "Pa gen okenn resous ki koresponn ak filt sa yo.", "No resource matches these filters.", "Ningún recurso coincide con estos filtros."),
+    resDuration: L("Durée : {d}", "Dire : {d}", "Length: {d}", "Duración: {d}"),
+    resBy: L("Par {by}, {year}", "Pa {by}, {year}", "By {by}, {year}", "Por {by}, {year}"),
+    typeArticle: L("article", "atik", "article", "artículo"),
+    typeBook: L("livre", "liv", "book", "libro"),
+    typeReport: L("rapport", "rapò", "report", "informe"),
+    typePdf: L("document PDF", "dokiman PDF", "PDF document", "documento PDF"),
+    typePage: L("page web", "paj wèb", "web page", "página web"),
+    typeVideo: L("vidéo", "videyo", "video", "vídeo"),
+    colLevelAct: L("Niveau et activité", "Nivo ak aktivite", "Level and activity", "Nivel y actividad"),
     footer: L('Fonctionne sans Internet. Aucune donnée n\'est envoyée.', 'Mache san Entènèt. Okenn done pa voye.', 'Works offline. No data is sent.', 'Funciona sin Internet. No se envía ningún dato.')
   };
 
@@ -1158,10 +1455,192 @@ var CONTENT = (function () {
     rooms: rooms,
     objects: objects,
     viewBox: [460, 340],
-    activities: ['discover', 'show', 'arrow', 'check']
+    activities: ['discover', 'show', 'arrow', 'check', 'match', 'write', 'audit', 'teach']
   };
 })();
 if (typeof module !== 'undefined') module.exports = CONTENT;
+
+/* Contenu pédagogique : 6 niveaux (débutant à transmetteur), conseil d'experts, stratégies,
+ * ressources (bibliographie, webographie, vidéographie).
+ * Ordre des langues dans L() : français, kréyòl, anglais, espagnol ([auto] sauf le français).
+ * Règle d'honnêteté : une ressource n'entre ici que si sa page a été vue dans les résultats de recherche
+ * (statut « search ») ou citée par une autre ressource (« cited », sans adresse). Aucune adresse n'est inventée. */
+var PEDAGO = (function () {
+  function L(fr, ht, en, es) { return { fr: fr, ht: ht, en: en, es: es }; }
+
+  var levels = [
+    { id: 1, acts: ['show', 'arrow'],
+      name: L("Débutant", "Débutan", "Beginner", "Principiante"),
+      verb: L("choisir", "chwazi", "choose", "elegir"),
+      goal: L("Je reconnais la partie et son nom.", "Mwen rekonèt pati a ak non li.", "I recognise the part and its name.", "Reconozco la parte y su nombre.") },
+    { id: 2, acts: ['check'],
+      name: L("Intermédiaire 1", "Entèmedyè 1", "Intermediate 1", "Intermedio 1"),
+      verb: L("trier", "triye", "sort", "clasificar"),
+      goal: L("Je trie les bonnes parties et j'écarte les intrus.", "Mwen triye bon pati yo epi mwen mete entrus yo sou kote.", "I sort the right parts and set the intruders aside.", "Clasifico las partes correctas y aparto las intrusas.") },
+    { id: 3, acts: ['match'],
+      name: L("Intermédiaire 2", "Entèmedyè 2", "Intermediate 2", "Intermedio 2"),
+      verb: L("assembler", "asanble", "assemble", "ensamblar"),
+      goal: L("J'assemble chaque mot avec sa définition.", "Mwen asanble chak mo ak definisyon li.", "I put each word together with its definition.", "Uno cada palabra con su definición.") },
+    { id: 4, acts: ['write'],
+      name: L("Sous-expert", "Sou-ekspè", "Sub-expert", "Casi experto"),
+      verb: L("écrire", "ekri", "write", "escribir"),
+      goal: L("J'écris le mot juste, avec un contrôle automatique.", "Mwen ekri bon mo a, ak yon kontwòl otomatik.", "I write the right word, with an automatic check.", "Escribo la palabra justa, con un control automático.") },
+    { id: 5, acts: ['audit'],
+      name: L("Expert", "Ekspè", "Expert", "Experto"),
+      verb: L("auditer", "odite", "audit", "auditar"),
+      goal: L("Je repère l'erreur cachée dans une fiche.", "Mwen jwenn erè ki kache nan yon fich.", "I spot the hidden mistake in a worksheet.", "Detecto el error escondido en una ficha.") },
+    { id: 6, acts: ['teach'],
+      name: L("Transmetteur", "Transmetè", "Teacher-transmitter", "Transmisor"),
+      verb: L("transmettre", "transmèt", "pass on", "transmitir"),
+      goal: L("Je sais enseigner ces mots et corriger un camarade avec bienveillance.", "Mwen konn anseye mo sa yo epi korije yon kamarad ak bonte.", "I can teach these words and correct a classmate kindly.", "Sé enseñar estas palabras y corregir a un compañero con amabilidad.") }
+  ];
+
+  /* Niveau 6, question 1 : les 4 étapes de l'enseignement du vocabulaire (Éduscol), dans l'ordre. */
+  var teachSteps = [
+    { id: 's1', text: L("Installer le décor : montrer l'objet entier et dire à quoi il sert.", "Prepare sèn nan : montre tout objè a epi di sa li sèvi.", "Set the scene: show the whole object and say what it is for.", "Preparar el escenario: mostrar el objeto entero y decir para qué sirve.") },
+    { id: 's2', text: L("Rencontrer les mots : montrer chaque partie, dire son nom et son sens.", "Rankontre mo yo : montre chak pati, di non li ak sans li.", "Meet the words: point to each part and say its name and meaning.", "Conocer las palabras: señalar cada parte y decir su nombre y su significado.") },
+    { id: 's3', text: L("Structurer : faire relier chaque mot à sa partie et garder une trace écrite.", "Estriktire : fè yo rakonte chak mo ak pati li epi kenbe yon tras ekri.", "Structure: have pupils link each word to its part and keep a written trace.", "Estructurar: hacer unir cada palabra con su parte y guardar una huella escrita.") },
+    { id: 's4', text: L("Réutiliser : faire employer les mots seul, dans une phrase ou une description.", "Reitilize : fè yo sèvi ak mo yo poukont yo nan yon fraz oswa yon deskripsyon.", "Reuse: have pupils use the words on their own, in a sentence or a description.", "Reutilizar: hacer que usen las palabras solos, en una frase o una descripción.") }
+  ];
+
+  /* Niveau 6, question 2 : le bon retour part de ce que l'élève a dit et ne donne pas la solution tout de suite. */
+  var feedbackOptions = [
+    { id: 'f1', good: true, text: L("Tu as dit « {a} ». Relis ce que veut dire ce mot : « {def} ». Est-ce la partie que montre la flèche ? Essaie encore.", "Ou di « {a} ». Re-li sa mo sa a vle di : « {def} ». Èske se pati flèch la montre a ? Eseye ankò.", "You said “{a}”. Read again what that word means: “{def}”. Is it the part the arrow shows? Try again.", "Dijiste «{a}». Vuelve a leer lo que significa esa palabra: «{def}». ¿Es la parte que señala la flecha? Inténtalo otra vez.") },
+    { id: 'f2', good: false, text: L("Non, c'est faux. La réponse est « {b} ».", "Non, se fo. Repons lan se « {b} ».", "No, that is wrong. The answer is “{b}”.", "No, está mal. La respuesta es «{b}».") },
+    { id: 'f3', good: false, text: L("Tu n'as pas fait attention, regarde mieux.", "Ou pa t fè atansyon, gade pi byen.", "You were not paying attention, look more carefully.", "No has prestado atención, mira mejor.") }
+  ];
+
+  /* Bilan : « Qu'est-ce qui m'a aidé ? » */
+  var strategies = [
+    { id: 'def', label: L("J'ai relu la définition.", "Mwen re-li definisyon an.", "I re-read the definition.", "Volví a leer la definición.") },
+    { id: 'picture', label: L("J'ai regardé le dessin.", "Mwen gade desen an.", "I looked at the picture.", "Miré el dibujo.") },
+    { id: 'letter', label: L("La première lettre m'a aidé.", "Premye lèt la te ede m.", "The first letter helped me.", "La primera letra me ayudó.") },
+    { id: 'ask', label: L("J'ai demandé à quelqu'un.", "Mwen mande yon moun.", "I asked someone.", "Pregunté a alguien.") },
+    { id: 'guess', label: L("J'ai deviné.", "Mwen devine.", "I guessed.", "Adiviné.") }
+  ];
+
+  /* Conseil d'experts : chacun dit ce que la recherche affirme, où l'appli l'applique, et sa limite. */
+  var experts = [
+    { id: 'neuro', res: ['dehaene-cdf2012', 'podeduc-4piliers', 'reactiv'],
+      name: L("Neurosciences cognitives", "Newwosyans konyitif", "Cognitive neuroscience", "Neurociencia cognitiva"),
+      principle: L("Quatre piliers de l'apprentissage : l'attention, l'engagement actif, le retour sur l'erreur et la consolidation (Dehaene).", "Kat pilye aprantisaj : atansyon, angajman aktif, retounen sou erè ak konsolidasyon (Dehaene).", "Four pillars of learning: attention, active engagement, error feedback and consolidation (Dehaene).", "Cuatro pilares del aprendizaje: atención, compromiso activo, retroalimentación sobre el error y consolidación (Dehaene)."),
+      app: L("Un objet à la fois (attention) ; tu réponds toi-même (engagement) ; deux aides avant la solution (retour sur l'erreur) ; révisions espacées (consolidation).", "Yon objè alafwa (atansyon) ; ou reponn tèt ou (angajman) ; de èd anvan repons lan (retounen sou erè) ; revizyon espase (konsolidasyon).", "One object at a time (attention); you answer yourself (engagement); two hints before the solution (error feedback); spaced reviews (consolidation).", "Un objeto cada vez (atención); respondes tú mismo (compromiso); dos pistas antes de la solución (error); repasos espaciados (consolidación)."),
+      limit: L("Les piliers sont un cadre de synthèse. Cette appli ne mesure ni l'attention ni l'activité du cerveau.", "Pilye yo se yon kad rezime. Aplikasyon sa a pa mezire atansyon ni aktivite sèvo a.", "The pillars are a summary framework. This app measures neither attention nor brain activity.", "Los pilares son un marco de síntesis. Esta aplicación no mide la atención ni la actividad cerebral.") },
+    { id: 'memory', res: ['roediger2006', 'dunlosky2013'],
+      name: L("Psychologie de la mémoire", "Sikoloji memwa", "Memory psychology", "Psicología de la memoria"),
+      principle: L("Se tester aide plus à retenir que relire (effet de test) ; espacer les révisions aide à retenir longtemps.", "Teste tèt ou ede plis pou sonje pase re-li (efè tès) ; espase revizyon yo ede sonje lontan.", "Testing yourself helps retention more than re-reading (testing effect); spacing reviews helps you remember longer.", "Ponerse a prueba ayuda a recordar más que releer (efecto de la prueba); espaciar los repasos ayuda a recordar mucho tiempo."),
+      app: L("Chaque exercice est un test. Après une réussite (80 % ou plus), l'exercice revient après 1, 3, 7, 14 puis 30 jours ; sinon, dès demain. Le « mode rappel » cache les noms.", "Chak egzèsis se yon tès. Apre yon siksè (80 % oswa plis), egzèsis la tounen apre 1, 3, 7, 14 epi 30 jou ; sinon, demen. « Mòd rapèl » la kache non yo.", "Every exercise is a test. After a success (80% or more) it comes back after 1, 3, 7, 14 then 30 days; otherwise tomorrow. “Recall mode” hides the names.", "Cada ejercicio es una prueba. Tras un acierto (80 % o más) vuelve a los 1, 3, 7, 14 y 30 días; si no, mañana. El «modo recuerdo» oculta los nombres."),
+      limit: L("Les intervalles sont un choix simple, pas calculé pour toi. Les études portent surtout sur des élèves plus âgés et des adultes.", "Entèval yo se yon chwa senp, yo pa kalkile pou ou. Etid yo pi souvan sou elèv ki pi gran ak granmoun.", "The intervals are a simple choice, not computed for you. Most studies involve older pupils and adults.", "Los intervalos son una opción sencilla, no calculada para ti. La mayoría de los estudios son con alumnos mayores y adultos.") },
+    { id: 'meta', res: ['eef-guide', 'eef-toolkit'],
+      name: L("Métacognition", "Metakognisyon", "Metacognition", "Metacognición"),
+      principle: L("Planifier, suivre et évaluer son propre apprentissage : prévoir, vérifier, ajuster.", "Planifye, swiv epi evalye pwòp aprantisaj ou : prevwa, verifye, ajiste.", "Plan, monitor and evaluate your own learning: predict, check, adjust.", "Planificar, seguir y evaluar el propio aprendizaje: prever, comprobar, ajustar."),
+      app: L("Avant : tu prévois ton score. Après : tu compares prévision et résultat, tu dis comment tu as réussi et ce qui t'a aidé.", "Anvan : ou prevwa nòt ou. Apre : ou konpare previzyon ak rezilta, ou di kijan ou reyisi epi sa ki te ede w.", "Before: you predict your score. After: you compare prediction and result, and say how you succeeded and what helped.", "Antes: prevés tu puntuación. Después: comparas previsión y resultado, y dices cómo lo lograste y qué te ayudó."),
+      limit: L("Bien se prévoir s'apprend avec le temps. Ces bilans sont déclaratifs : l'appli ne vérifie pas ce que tu dis.", "Byen prevwa tèt ou aprann ak tan. Bilan sa yo se deklarasyon : aplikasyon an pa verifye sa ou di.", "Predicting well takes time to learn. These reviews are self-reported: the app does not check what you say.", "Prever bien se aprende con el tiempo. Estos balances son declarativos: la aplicación no comprueba lo que dices.") },
+    { id: 'pedago', res: ['eduscol-livret2026'],
+      name: L("Pédagogue (progression)", "Pedagòg (pwogresyon)", "Teacher (progression)", "Docente (progresión)"),
+      principle: L("Aller du simple au complexe : reconnaître, trier, assembler, écrire, auditer, transmettre.", "Ale de senp rive nan konplèks : rekonèt, triye, asanble, ekri, odite, transmèt.", "Go from simple to complex: recognise, sort, assemble, write, audit, pass on.", "Ir de lo simple a lo complejo: reconocer, clasificar, ensamblar, escribir, auditar, transmitir."),
+      app: L("Six niveaux, du débutant au transmetteur, sur le même objet. Aucun niveau n'est verrouillé : l'appli te conseille le prochain.", "Sis nivo, de débutan rive transmetè, sou menm objè a. Pa gen nivo ki fèmen : aplikasyon an konseye w pwochen an.", "Six levels, from beginner to teacher-transmitter, on the same object. No level is locked: the app suggests the next one.", "Seis niveles, de principiante a transmisor, sobre el mismo objeto. Ningún nivel está bloqueado: la aplicación te sugiere el siguiente."),
+      limit: L("Les niveaux 4 à 6 utilisent des contrôles automatiques simples : l'enseignant a le dernier mot.", "Nivo 4 a 6 yo sèvi ak kontwòl otomatik senp : pwofesè a gen dènye mo a.", "Levels 4 to 6 use simple automatic checks: the teacher has the last word.", "Los niveles 4 a 6 usan controles automáticos sencillos: el docente tiene la última palabra.") },
+    { id: 'lexique', res: ['eduscol-vocab', 'eduscol-guide', 'eduscol-livret2026'],
+      name: L("Didactique du vocabulaire", "Didaktik vokabilè", "Vocabulary teaching", "Didáctica del vocabulario"),
+      principle: L("Installer l'univers de référence, rencontrer les mots, les structurer, les réutiliser en situation autonome (Éduscol).", "Mete linivè referans lan, rankontre mo yo, estriktire yo, reitilize yo poukont ou (Eduscol).", "Set up the reference world, meet the words, structure them, reuse them independently (Eduscol).", "Establecer el universo de referencia, conocer las palabras, estructurarlas y reutilizarlas de forma autónoma (Eduscol)."),
+      app: L("Pièces et objets (univers de référence), définitions, carte mentale, puis écrire le mot et enseigner (niveaux 4 à 6).", "Pyès ak objè (linivè referans), definisyon, kat mantal, apre sa ekri mo a epi anseye (nivo 4 a 6).", "Rooms and objects (reference world), definitions, mind map, then writing the word and teaching it (levels 4 to 6).", "Habitaciones y objetos (universo de referencia), definiciones, mapa mental, y luego escribir la palabra y enseñarla (niveles 4 a 6)."),
+      limit: L("Les guides cités visent surtout la maternelle et le cycle 2. Le vocabulaire propre au lycée (architecture, construction) n'est pas encore dans l'appli.", "Gid yo site yo vize sitou matènèl ak sik 2. Vokabilè pwòp a lise a (achitekti, konstriksyon) poko nan aplikasyon an.", "The guides cited mostly target nursery and early primary. Upper-secondary vocabulary (architecture, building) is not in the app yet.", "Las guías citadas se dirigen sobre todo a infantil y primeros cursos. El vocabulario propio del bachillerato (arquitectura, construcción) aún no está en la aplicación.") },
+    { id: 'access', res: [],
+      name: L("Accessibilité et éthique", "Aksesibilite ak etik", "Accessibility and ethics", "Accesibilidad y ética"),
+      principle: L("Chacun doit pouvoir apprendre : contraste, taille du texte, cibles d'au moins 44 px, aucun suivi caché.", "Chak moun dwe ka aprann : kontras, gwosè tèks, bouton omwen 44 px, pa gen swivi kache.", "Everyone must be able to learn: contrast, text size, targets of at least 44 px, no hidden tracking.", "Todos deben poder aprender: contraste, tamaño del texto, objetivos de al menos 44 px, sin seguimiento oculto."),
+      app: L("Fond sombre et texte clair, police pour la dyslexie, 4 langues, données gardées sur l'appareil seulement.", "Fon fonse ak tèks klè, polis pou dislèksi, 4 lang, done yo rete sou aparèy la sèlman.", "Dark background and light text, dyslexia-friendly font, 4 languages, data kept on the device only.", "Fondo oscuro y texto claro, fuente para la dislexia, 4 idiomas, datos guardados solo en el dispositivo."),
+      limit: L("Les traductions en kréyòl, anglais et espagnol sont automatiques [auto] : à faire relire par une personne.", "Tradiksyon kreyòl, anglè ak espanyòl yo otomatik [auto] : yon moun dwe re-li yo.", "The Haitian Creole, English and Spanish translations are automatic [auto]: have a person check them.", "Las traducciones al criollo, inglés y español son automáticas [auto]: que las revise una persona.") }
+  ];
+
+  /* Ressources. level : 1 débutant, 2 intermédiaire, 3 expert. theme : lexique (la maison) ou apprendre (apprendre à apprendre).
+   * lic : ccbysa | cc | free (gratuit, droits réservés) | paid | check (licence ou accès à vérifier). seen : date de consultation. */
+  var SEEN = '2026-12-06';
+  var resources = [
+    { id: 'dunlosky2013', kind: 'bib', type: 'article', lang: 'en', level: 3, theme: 'apprendre', lic: 'check', status: 'search', seen: SEEN,
+      title: "Improving Students' Learning With Effective Learning Techniques: Promising Directions From Cognitive and Educational Psychology",
+      by: 'John Dunlosky, Katherine A. Rawson, Elizabeth J. Marsh, Mitchell J. Nathan, Daniel T. Willingham', year: 2013, dur: '',
+      url: 'https://www.psychologicalscience.org/publications/journals/pspi/learning-techniques.html',
+      note: L("Compare 10 techniques d'étude : se tester et espacer les révisions ressortent comme les plus utiles.", "Konpare 10 teknik etid : teste tèt ou ak espase revizyon yo parèt kòm pi itil yo.", "Compares 10 study techniques: practice testing and spaced practice come out as the most useful.", "Compara 10 técnicas de estudio: ponerse a prueba y espaciar los repasos resultan las más útiles.") },
+    { id: 'roediger2006', kind: 'bib', type: 'article', lang: 'en', level: 3, theme: 'apprendre', lic: 'check', status: 'search', seen: SEEN,
+      title: 'Test-Enhanced Learning: Taking Memory Tests Improves Long-Term Retention',
+      by: 'Henry L. Roediger III, Jeffrey D. Karpicke', year: 2006, dur: '',
+      url: 'https://www.psychologicalscience.org/journals/psychological-science/j.1467-9280.2006.01693.x',
+      note: L("L'étude de base sur l'effet de test : le résumé est lisible, le texte complet dépend de l'accès.", "Etid de baz sou efè tès la : rezime a ka li, tèks konplè a depann de aksè.", "The core study on the testing effect: the abstract is readable, the full text depends on access.", "El estudio de base sobre el efecto de la prueba: el resumen se puede leer, el texto completo depende del acceso.") },
+    { id: 'dehaene2018', kind: 'bib', type: 'book', lang: 'fr', level: 2, theme: 'apprendre', lic: 'paid', status: 'cited', seen: SEEN,
+      title: 'Apprendre ! Les talents du cerveau, le défi des machines',
+      by: 'Stanislas Dehaene', year: 2018, dur: '', url: null,
+      note: L("Les quatre piliers expliqués en détail. À emprunter en bibliothèque ; cité par une autre ressource, non ouvert.", "Kat pilye yo eksplike an detay. Anprente l nan bibliyotèk ; yon lòt resous site l, mwen pa louvri l.", "The four pillars explained in detail. Borrow it from a library; cited by another resource, not opened.", "Los cuatro pilares explicados en detalle. Pídelo en una biblioteca; citado por otro recurso, no abierto.") },
+    { id: 'eef-guide', kind: 'bib', type: 'report', lang: 'en', level: 2, theme: 'apprendre', lic: 'check', status: 'search', seen: SEEN,
+      title: 'Metacognition and Self-Regulated Learning: Guidance Report (second edition)',
+      by: 'Education Endowment Foundation', year: 2025, dur: '',
+      url: 'https://educationendowmentfoundation.org.uk/education-evidence/guidance-reports/metacognition',
+      note: L("7 recommandations pour enseigner à planifier, suivre et évaluer son apprentissage, avec des outils à télécharger.", "7 rekòmandasyon pou anseye planifye, swiv epi evalye aprantisaj, ak zouti pou telechaje.", "7 recommendations for teaching pupils to plan, monitor and evaluate their learning, with downloadable tools.", "7 recomendaciones para enseñar a planificar, seguir y evaluar el aprendizaje, con herramientas descargables.") },
+    { id: 'eduscol-guide', kind: 'bib', type: 'pdf', lang: 'fr', level: 2, theme: 'lexique', lic: 'free', status: 'search', seen: SEEN,
+      title: "Pour enseigner le vocabulaire à l'école maternelle",
+      by: "Ministère de l'Éducation nationale (DGESCO), Éduscol", year: 2020, dur: '',
+      url: 'https://eduscol.education.gouv.fr/sites/default/files/document/guide-pour-enseigner-le-vocabulaire-l-ecole-maternelle-67695.pdf',
+      note: L("Séquence en 4 étapes : installer l'univers, rencontrer les mots, structurer, réutiliser. Gratuit ; droits réservés.", "Sekans an 4 etap : mete linivè a, rankontre mo yo, estriktire, reitilize. Gratis ; dwa rezève.", "A 4-step sequence: set the scene, meet the words, structure, reuse. Free; rights reserved.", "Secuencia en 4 etapas: establecer el universo, conocer las palabras, estructurar, reutilizar. Gratuito; derechos reservados.") },
+    { id: 'eduscol-livret2026', kind: 'bib', type: 'pdf', lang: 'fr', level: 2, theme: 'lexique', lic: 'free', status: 'search', seen: SEEN,
+      title: "Français : livret d'accompagnement de programme (2026), CE1",
+      by: "Ministère de l'Éducation nationale, Éduscol", year: 2026, dur: '',
+      url: 'https://eduscol.education.gouv.fr/sites/default/files/document/2026livretaccompagnementfrace1pdf-123917.pdf',
+      note: L("Séquence « Enrichir son vocabulaire dans toutes les disciplines » : catégoriser, réemployer, mémoriser. Gratuit ; droits réservés.", "Sekans « Anrichi vokabilè ou nan tout disiplin » : kategorize, reitilize, memorize. Gratis ; dwa rezève.", "Sequence “Enrich your vocabulary across all subjects”: categorise, reuse, memorise. Free; rights reserved.", "Secuencia «Enriquecer el vocabulario en todas las materias»: categorizar, reutilizar, memorizar. Gratuito; derechos reservados.") },
+
+    { id: 'wikt-maison', kind: 'web', type: 'page', lang: 'fr', level: 1, theme: 'lexique', lic: 'ccbysa', status: 'search', seen: SEEN,
+      title: 'maison — Wiktionnaire, le dictionnaire libre', by: 'Contributeurs du Wiktionnaire', year: 2026, dur: '',
+      url: 'https://fr.wiktionary.org/wiki/maison',
+      note: L("Définitions, origine du mot et exemples. Texte sous licence Creative Commons BY-SA.", "Definisyon, orijin mo a ak egzanp. Tèks anba lisans Creative Commons BY-SA.", "Definitions, word origin and examples. Text under a Creative Commons BY-SA licence.", "Definiciones, origen de la palabra y ejemplos. Texto con licencia Creative Commons BY-SA.") },
+    { id: 'wikt-thesaurus', kind: 'web', type: 'page', lang: 'fr', level: 1, theme: 'lexique', lic: 'ccbysa', status: 'search', seen: SEEN,
+      title: 'Thésaurus:maison/français — Wiktionnaire', by: 'Contributeurs du Wiktionnaire', year: 2025, dur: '',
+      url: 'https://fr.wiktionary.org/wiki/Th%C3%A9saurus:maison/fran%C3%A7ais',
+      note: L("Listes de mots de la maison : parties (fenêtre, porte, toit…), pièces, matériaux. Licence CC BY-SA.", "Lis mo kay la : pati (fenèt, pòt, do kay…), pyès, materyèl. Lisans CC BY-SA.", "Word lists about the house: parts (window, door, roof…), rooms, materials. CC BY-SA licence.", "Listas de palabras de la casa: partes (ventana, puerta, tejado…), habitaciones, materiales. Licencia CC BY-SA.") },
+    { id: 'commons-houses', kind: 'web', type: 'page', lang: 'en', level: 1, theme: 'lexique', lic: 'check', status: 'search', seen: SEEN,
+      title: 'Category:Houses — Wikimedia Commons', by: 'Contributeurs de Wikimedia Commons', year: 2026, dur: '',
+      url: 'https://commons.wikimedia.org/wiki/Category:Houses',
+      note: L("Banque d'images de maisons. La licence est propre à chaque fichier : à vérifier avant de réutiliser.", "Bank imaj kay. Lisans la pwòp a chak fichye : verifye anvan ou reitilize.", "A bank of house pictures. The licence is specific to each file: check before reusing.", "Banco de imágenes de casas. La licencia es propia de cada archivo: comprobar antes de reutilizar.") },
+    { id: 'vikidia-image', kind: 'web', type: 'page', lang: 'fr', level: 1, theme: 'lexique', lic: 'check', status: 'search', seen: SEEN,
+      title: 'Catégorie:Image maison — Vikidia, l’encyclopédie collaborative des jeunes', by: 'Contributeurs de Vikidia', year: 2026, dur: '',
+      url: 'https://fr.vikidia.org/wiki/Cat%C3%A9gorie:Image_maison',
+      note: L("Images de maisons d'ici et d'ailleurs, pour les jeunes lecteurs. Licence à vérifier sur chaque fichier.", "Imaj kay ki soti isit ak lòt kote, pou jèn lektè yo. Verifye lisans chak fichye.", "Pictures of houses from here and elsewhere, for young readers. Check the licence of each file.", "Imágenes de casas de aquí y de otros lugares, para jóvenes lectores. Licencia por comprobar en cada archivo.") },
+    { id: 'eduscol-vocab', kind: 'web', type: 'page', lang: 'fr', level: 2, theme: 'lexique', lic: 'free', status: 'search', seen: SEEN,
+      title: 'Enseigner le vocabulaire — Éduscol', by: "Ministère de l'Éducation nationale (DGESCO)", year: 2026, dur: '',
+      url: 'https://eduscol.education.gouv.fr/6804/enseigner-le-vocabulaire',
+      note: L("Fiches de recherche et de pratique sur l'enseignement du vocabulaire à l'école. Gratuit ; droits réservés.", "Fich rechèch ak pratik sou anseyman vokabilè nan lekòl la. Gratis ; dwa rezève.", "Research and practice sheets on teaching vocabulary at school. Free; rights reserved.", "Fichas de investigación y práctica sobre la enseñanza del vocabulario en la escuela. Gratuito; derechos reservados.") },
+    { id: 'eef-toolkit', kind: 'web', type: 'page', lang: 'en', level: 2, theme: 'apprendre', lic: 'check', status: 'search', seen: SEEN,
+      title: 'Teaching and Learning Toolkit: Metacognition and self-regulation', by: 'Education Endowment Foundation', year: 2025, dur: '',
+      url: 'https://educationendowmentfoundation.org.uk/education-evidence/teaching-learning-toolkit/meta-cognition-and-self-regulation',
+      note: L("Résumé des preuves : effet élevé pour un faible coût, à condition d'enseigner explicitement les stratégies.", "Rezime prèv yo : efè wo pou yon ti pri, si yo anseye estrateji yo klèman.", "Evidence summary: high impact for low cost, provided strategies are taught explicitly.", "Resumen de la evidencia: gran efecto con bajo coste, si se enseñan las estrategias de forma explícita.") },
+    { id: 'reactiv', kind: 'web', type: 'page', lang: 'fr', level: 2, theme: 'apprendre', lic: 'check', status: 'search', seen: SEEN,
+      title: "Les 4 piliers de l'apprentissage — Ré-Activ'", by: 'DANE, académie de Versailles', year: 2025, dur: '',
+      url: 'https://reactiv.dane.ac-versailles.fr/?-Les-4-piliers-de-l-apprentissage-',
+      note: L("Les quatre piliers expliqués simplement, avec la réactivation espacée des connaissances.", "Kat pilye yo eksplike senpleman, ak reaktivasyon espase konesans yo.", "The four pillars explained simply, with spaced reactivation of knowledge.", "Los cuatro pilares explicados de forma sencilla, con la reactivación espaciada de los conocimientos.") },
+
+    { id: 'podeduc-4piliers-court', kind: 'video', type: 'video', lang: 'fr', level: 1, theme: 'apprendre', lic: 'cc', status: 'search', seen: SEEN,
+      title: "Les 4 piliers de l'apprentissage", by: 'PodEduc (Éducation nationale), académie d’Aix-Marseille', year: 2025, dur: '0:25',
+      url: 'https://pod.phm.education.gouv.fr/video/78666-les-4-piliers-de-lapprentissage',
+      note: L("25 secondes pour retenir : attention, engagement actif, retour sur erreur, consolidation.", "25 segonn pou sonje : atansyon, angajman aktif, retounen sou erè, konsolidasyon.", "25 seconds to remember: attention, active engagement, error feedback, consolidation.", "25 segundos para recordar: atención, compromiso activo, retroalimentación del error, consolidación.") },
+    { id: 'podeduc-4piliers', kind: 'video', type: 'video', lang: 'fr', level: 2, theme: 'apprendre', lic: 'check', status: 'search', seen: SEEN,
+      title: "Les quatre piliers de l'apprentissage. Stanislas Dehaene, neuroscientifique", by: 'PodEduc (Éducation nationale)', year: 2024, dur: '7:27',
+      url: 'https://podeduc.apps.education.fr/video/45219-les-quatre-piliers-de-lapprentissage-stanislas-dehaene-neuroscientifiquemp4',
+      note: L("Une présentation courte et claire des quatre piliers.", "Yon prezantasyon kout epi klè kat pilye yo.", "A short, clear presentation of the four pillars.", "Una presentación breve y clara de los cuatro pilares.") },
+    { id: 'cerveau-mode-emploi', kind: 'video', type: 'video', lang: 'en', level: 2, theme: 'apprendre', lic: 'free', status: 'search', seen: SEEN,
+      title: 'What are the 4 pillars for learning well? By Stanislas Dehaene (Pillars 1/2)', by: "Cerveau, mode d'emploi (YouTube)", year: 2020, dur: '4:53',
+      url: 'https://www.youtube.com/watch?v=TJSeinBVUXk',
+      note: L("Les quatre piliers en moins de 5 minutes, avec un test à la fin. Gratuit ; droits réservés à la chaîne.", "Kat pilye yo nan mwens pase 5 minit, ak yon tès nan fen. Gratis ; dwa rezève pou chèn nan.", "The four pillars in under 5 minutes, with a quiz at the end. Free; rights reserved by the channel.", "Los cuatro pilares en menos de 5 minutos, con una prueba al final. Gratuito; derechos reservados del canal.") },
+    { id: 'dehaene-cdf2012', kind: 'video', type: 'video', lang: 'fr', level: 3, theme: 'apprendre', lic: 'free', status: 'search', seen: SEEN,
+      title: "Les grands principes de l'apprentissage (colloque « Sciences cognitives et éducation »)", by: 'Stanislas Dehaene, Collège de France', year: 2012, dur: '0:30:00',
+      url: 'https://www.college-de-france.fr/fr/agenda/colloque/sciences-cognitives-et-education/les-grands-principes-de-apprentissage',
+      note: L("Intervention de 30 minutes, avec le support de présentation en PDF. Libre d'accès ; droits réservés.", "Entèvansyon 30 minit, ak sipò prezantasyon an an PDF. Aksè lib ; dwa rezève.", "A 30-minute talk, with the slides as a PDF. Free to access; rights reserved.", "Intervención de 30 minutos, con las diapositivas en PDF. Acceso libre; derechos reservados.") },
+    { id: 'dehaene-paris2019', kind: 'video', type: 'video', lang: 'fr', level: 3, theme: 'apprendre', lic: 'free', status: 'search', seen: SEEN,
+      title: "« Les grands principes de l'apprentissage » par Stanislas Dehaene", by: 'Académie de Paris (CARDIE, CSEN)', year: 2019, dur: '1:08:30',
+      url: 'https://pia.ac-paris.fr/portail/jcms/22129277_MediaPlus/-les-grands-principes-de-l-apprentissage-par-stanislas-dehaene?details=true',
+      note: L("Conférence d'une heure pour les enseignants. Gratuit ; copyright de l'académie de Paris.", "Konferans yon è pou pwofesè yo. Gratis ; dwa otè akademi Pari.", "A one-hour lecture for teachers. Free; copyright of the Paris academy.", "Conferencia de una hora para docentes. Gratuito; copyright de la academia de París.") }
+  ];
+
+  return { levels: levels, teachSteps: teachSteps, feedbackOptions: feedbackOptions, strategies: strategies, experts: experts, resources: resources };
+})();
+if (typeof module !== 'undefined') module.exports = PEDAGO;
 
 /* Carte mentale interactive : bulles déplaçables (souris, tactile, clavier),
  * une couleur par branche, sous-branches d'une teinte différente,
@@ -1431,11 +1910,11 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
 /* Interface : vues guidée / libre / carte mentale, planches fléchées,
  * activités avec 2 aides avant la solution, profils, réglages, sauvegardes. */
 (function () {
-  var C = CONTENT, K = CORE, M = MINDMAP;
+  var C = CONTENT, K = CORE, M = MINDMAP, P = PEDAGO;
   var NS = 'http://www.w3.org/2000/svg';
   var S = K.defaultState();
   var store = K.memoryStore();
-  var ui = { obj: C.objects[0].id, act: 'discover', freeOpen: false, selected: null, mapPath: [], mapPos: {}, mapInfo: null, mapFocus: null, notice: '' };
+  var ui = { obj: C.objects[0].id, act: 'discover', freeOpen: false, selected: null, mapPath: [], mapPos: {}, mapInfo: null, mapFocus: null, notice: '', recall: false, resF: { kind: '', lic: '', level: '', lang: '', theme: '' } };
   var session = null;
   var svgCount = 0;
   var root, live;
@@ -1485,7 +1964,16 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   function save() { return store.set('state', S).catch(function () { /* stockage indisponible */ }); }
   function say(msg) { live.textContent = ''; setTimeout(function () { live.textContent = msg; }, 30); }
   function prog(objId) { return K.objProgress(S, S.current, objId); }
-  function actLabel(a) { return t({ discover: 'actDiscover', show: 'actShow', arrow: 'actArrow', check: 'actCheck' }[a]); }
+  function actLabel(a) { return t({ discover: 'actDiscover', show: 'actShow', arrow: 'actArrow', check: 'actCheck', match: 'actMatch', write: 'actWrite', audit: 'actAudit', teach: 'actTeach' }[a]); }
+  function levelOf(a) { return P.levels.filter(function (lv) { return lv.acts.indexOf(a) !== -1; })[0] || null; }
+  function actOption(a) { var lv = levelOf(a); return lv ? t('level') + ' ' + lv.id + ' · ' + n(lv.name) + ' : ' + actLabel(a) : actLabel(a); }
+  function today() { return K.dayKey(Date.now()); }
+  function stepText(id) { return n(P.teachSteps.filter(function (x) { return x.id === id; })[0].text); }
+  function feedbackText(id, o, item) {
+    var opt = P.feedbackOptions.filter(function (x) { return x.id === id; })[0];
+    var said = K.findPart(o, item.said), target = K.findPart(o, item.target);
+    return K.fmt(n(opt.text), { a: n(said.name), b: n(target.name), def: n(said.def) });
+  }
   function speak(text) {
     var lang = C.langs.filter(function (l) { return l.id === S.lang; })[0];
     var synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
@@ -1580,8 +2068,19 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     if (act === 'show') session.questions = K.buildShowQuestions(o, rand);
     if (act === 'arrow') session.questions = K.buildArrowQuestions(o, rand);
     if (act === 'check') { session.questions = [0]; session.check = K.buildCheckQuestion(C.objects, o.id, S.lang, rand); session.ticked = []; }
+    if (act === 'match') { session.match = K.buildMatchQuestion(o, rand); session.questions = [0]; session.given = {}; }
+    if (act === 'write') { session.questions = K.buildWriteQuestions(o, rand); session.typed = ''; }
+    if (act === 'audit') { session.items = K.buildAuditQuestions(o, rand, 3); session.questions = [0, 1, 2]; }
+    if (act === 'teach') {
+      session.items = K.buildTeachQuestions(o, rand, P.teachSteps.map(function (x) { return x.id; }), P.feedbackOptions.map(function (x) { return x.id; }),
+        P.feedbackOptions.filter(function (x) { return x.good; })[0].id);
+      session.questions = [0, 1]; session.ranks = {}; session.picked = null;
+    }
+    session.pred = null;
+    session.started = false;
     session.answer = null;
   }
+  function currentItem() { return session.items[session.idx]; }
   function currentPartId() { return session.questions[session.idx]; }
   function feedbackFor(status, hints, solutionText) {
     if (status === 'correct') return [t('correct')];
@@ -1591,9 +2090,32 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   }
   function answer(ok) {
     var o = obj(session.objId);
+    session.started = true;
     var res = K.submitAttempt(session.att, ok);
     var hints, sol;
-    if (session.act === 'check') {
+    if (session.act === 'match') {
+      var mr = session.matchRes;
+      hints = [t('hintMatchCount', { n: mr.right, total: mr.total }), t('hintMatchWrong', { words: mr.wrong.map(function (id) { return n(K.findPart(o, id).name); }).join(', ') })];
+      sol = session.match.rows.map(function (id) { var q = K.findPart(o, id); return n(q.name) + ' : ' + n(q.def); }).join(' ; ');
+    } else if (session.act === 'write') {
+      var wp = K.findPart(o, currentPartId());
+      hints = [t('hintDef', { def: n(wp.def) }), t('hintLetter', { letter: K.firstLetter(n(wp.name), S.lang) }) + ' ' + t('hintLength', { n: K.answerKey(n(wp.name), S.lang).replace(/[^\p{L}\p{N}]/gu, '').length })];
+      sol = n(wp.name);
+    } else if (session.act === 'audit') {
+      var au = currentItem();
+      hints = [t('hintAudit1'), t('hintAudit2', { n: (au.wrong === 0 ? 1 : 0) + 1 })];
+      sol = t('solutionAudit', { n: au.wrong + 1, word: n(K.findPart(o, au.donor).name) });
+    } else if (session.act === 'teach') {
+      var ti = currentItem();
+      if (ti.kind === 'steps') {
+        var tr2 = session.matchRes;
+        hints = [t('hintTeach1', { n: tr2.right, total: tr2.total }), t('hintTeach2', { step: stepText(P.teachSteps[0].id) })];
+        sol = P.teachSteps.map(function (st, i) { return (i + 1) + '. ' + n(st.text); }).join(' ');
+      } else {
+        hints = [t('hintTeachFb1'), t('hintTeachFb2')];
+        sol = feedbackText(ti.good, o, ti);
+      }
+    } else if (session.act === 'check') {
       var opts = session.check.options;
       var intr = opts.filter(function (x) { return !x.good && session.ticked.indexOf(x.key) !== -1; })[0] || opts.filter(function (x) { return !x.good; })[0];
       hints = [t('hintCount', { n: session.check.answer.length }), t('hintIntruder', { word: n(intr.name), object: n(obj(intr.from).name) })];
@@ -1619,9 +2141,16 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     session.feedback = [];
     session.status = null;
     session.answer = null;
+    session.typed = '';
+    session.ranks = {};
+    session.picked = null;
     if (session.idx >= session.questions.length) {
       session.done = true;
-      prog(session.objId)[session.act] = { done: true, score: session.firstTry, total: session.questions.length };
+      var old = prog(session.objId)[session.act];
+      var entry = { done: true, score: session.firstTry, total: session.questions.length, at: today() };
+      if (typeof session.pred === 'number') entry.pred = session.pred;
+      entry.review = K.nextReview(old && old.review, entry.score, entry.total, Date.now());
+      prog(session.objId)[session.act] = entry;
       save();
       say(t('activityDone', { score: session.firstTry, total: session.questions.length }));
     }
@@ -1631,17 +2160,23 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   /* ---------- Rendu des activités ---------- */
   function renderDiscover(o) {
     var box = el('div', { class: 'activity' });
-    box.appendChild(el('p', { class: 'hint', text: t('discoverHint') }));
-    function pick(id) { ui.selected = id; ui.notice = ''; render(); var b = document.getElementById('pl-' + id); if (b) b.focus(); }
-    box.appendChild(el('div', { class: 'platewrap' }, [drawObject(o, { labels: 'all', highlight: ui.selected, onLabel: pick })]));
+    box.appendChild(el('div', { class: 'cbrow' }, [
+      el('input', { type: 'checkbox', id: 'recall', checked: ui.recall, onchange: function (e) { ui.recall = e.target.checked; ui.selected = null; render(); } }),
+      el('label', { for: 'recall', text: t('recallMode') })
+    ]));
+    box.appendChild(el('p', { class: 'hint', text: t(ui.recall ? 'recallHint' : 'discoverHint') }));
+    function pick(id) { ui.selected = id; ui.notice = ''; render(); var b = document.getElementById('pl-' + id) || document.getElementById('recall'); if (b) b.focus(); }
+    var plate = ui.recall
+      ? (ui.selected ? { labels: 'some', labelParts: [ui.selected], highlight: ui.selected, onPart: pick } : { labels: 'none', onPart: pick })
+      : { labels: 'all', highlight: ui.selected, onLabel: pick };
+    box.appendChild(el('div', { class: 'platewrap' }, [drawObject(o, plate)]));
     // un clic sur le dessin sélectionne aussi la partie (sans ajouter d'arrêts de tabulation)
-    box.querySelectorAll('g.part').forEach(function (g) { g.addEventListener('click', function () { pick(g.getAttribute('data-part')); }); });
-    var list = el('div', { class: 'partlist', role: 'group', 'aria-label': t('partsList') },
+    if (!ui.recall) box.querySelectorAll('g.part').forEach(function (g) { g.addEventListener('click', function () { pick(g.getAttribute('data-part')); }); });
+    var list = ui.recall ? null : el('div', { class: 'partlist', role: 'group', 'aria-label': t('partsList') },
       o.parts.map(function (p) {
         return el('button', { type: 'button', id: 'pl-' + p.id, class: 'chip' + (ui.selected === p.id ? ' on' : ''), 'aria-pressed': ui.selected === p.id ? 'true' : 'false', text: n(p.name), onclick: function () { pick(p.id); } });
       }));
-    box.appendChild(el('h3', { text: t('partsList') }));
-    box.appendChild(list);
+    if (list) { box.appendChild(el('h3', { text: t('partsList') })); box.appendChild(list); }
     if (ui.selected) {
       var p = K.findPart(o, ui.selected);
       box.appendChild(el('div', { class: 'defcard', style: { borderColor: K.accentOnDark(o.color) } }, [
@@ -1719,10 +2254,147 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     return box;
   }
 
+
+  /* ---------- Niveaux 3 à 6 ---------- */
+  function nextButton(box) {
+    if (finished()) box.appendChild(el('button', { type: 'button', id: 'nextq', class: 'btn primary', text: t('nextQuestion'), onclick: nextQuestion }));
+  }
+  function info(msg) { session.feedback = [msg]; session.status = 'info'; say(msg); render(); }
+
+  /* Niveau 3 : assembler (un menu de définitions par mot) */
+  function renderMatch(o) {
+    var box = el('div', { class: 'activity' }), q = session.match, end = finished();
+    box.appendChild(el('p', { class: 'prompt', text: t('matchPrompt') }));
+    var opts = [['', t('choose')]].concat(q.options.map(function (id) { return [id, n(K.findPart(o, id).def)]; }));
+    var rows = el('div', { class: 'matchrows' });
+    q.rows.forEach(function (id, i) {
+      var f = select('ms' + i, t('matchDefFor', { word: n(K.findPart(o, id).name) }), opts, session.given[id] || '', function (v) { session.given[id] = v; });
+      if (end) f.querySelector('select').disabled = true;
+      rows.appendChild(f);
+    });
+    box.appendChild(rows);
+    if (!end) box.appendChild(el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+      if (q.rows.some(function (id) { return !session.given[id]; })) return info(t('matchIncomplete'));
+      var expected = {}; q.rows.forEach(function (id) { expected[id] = id; });
+      session.matchRes = K.matchResult(session.given, expected);
+      answer(K.validate.match(session.given, expected));
+    } }));
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Niveau 4 : écrire le mot, contrôle indulgent (accents, majuscules, article) */
+  function renderWrite(o) {
+    var box = el('div', { class: 'activity' }), p = K.findPart(o, currentPartId()), end = finished();
+    box.appendChild(counter());
+    box.appendChild(el('p', { class: 'prompt', text: t('writePrompt') }));
+    box.appendChild(el('div', { class: 'platewrap' }, [drawObject(o, { labels: 'some', labelParts: [p.id], mystery: end ? null : p.id, highlight: end ? p.id : null })]));
+    if (!end) {
+      var submit = function (e) {
+        e.preventDefault();
+        if (!K.answerKey(session.typed, S.lang)) return info(t('writeEmpty'));
+        answer(K.validate.typed(session.typed, n(p.name), S.lang));
+      };
+      box.appendChild(el('form', { class: 'row', onsubmit: submit }, [
+        el('div', { class: 'field' }, [
+          el('label', { for: 'writeinp', text: t('writeLabel') }),
+          el('input', { type: 'text', id: 'writeinp', class: 'textin', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: session.typed, oninput: function (e) { session.typed = e.target.value; } })
+        ]),
+        el('button', { type: 'submit', id: 'validate', class: 'btn primary', text: t('validate') })
+      ]));
+      box.appendChild(el('p', { class: 'muted small', text: t('writeIndulgent') }));
+    }
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Niveau 5 : auditer (une définition sur trois est fausse) */
+  function renderAudit(o) {
+    var box = el('div', { class: 'activity' }), item = currentItem(), end = finished();
+    box.appendChild(counter());
+    box.appendChild(el('p', { class: 'prompt', text: t('auditPrompt') }));
+    var list = el('ul', { class: 'auditlist' });
+    item.rows.forEach(function (r, i) {
+      var cls = 'auditrow' + (end && i === item.wrong ? ' bad' : '');
+      list.appendChild(el('li', { class: cls }, [el('strong', { text: t('auditLine', { n: i + 1 }) + ' · ' + n(K.findPart(o, r.part).name) + ' : ' }), n(K.findPart(o, r.defOf).def)]));
+    });
+    box.appendChild(list);
+    if (!end) {
+      var choices = [['', t('choose')]].concat(item.rows.map(function (r, i) { return [String(i), t('auditLine', { n: i + 1 })]; }));
+      var sel = select('auditsel', t('auditChoose'), choices, session.answer === null ? '' : String(session.answer), function (v) { session.answer = v; });
+      box.appendChild(el('div', { class: 'row' }, [sel, el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+        if (session.answer === null || session.answer === '') return info(t('noSelection'));
+        answer(K.validate.single(String(session.answer), String(item.wrong)));
+      } })]));
+    }
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Niveau 6 : transmettre (ordonner les étapes, puis choisir le bon retour à un élève) */
+  function renderTeach(o) {
+    var box = el('div', { class: 'activity' }), item = currentItem(), end = finished();
+    box.appendChild(counter());
+    if (item.kind === 'steps') {
+      box.appendChild(el('p', { class: 'prompt', text: t('teachStepsPrompt') }));
+      var ranks = [['', t('choose')]].concat([1, 2, 3, 4].map(function (k) { return [String(k), String(k)]; }));
+      var rows = el('div', { class: 'matchrows' });
+      item.order.forEach(function (id, i) {
+        var f = select('st' + i, stepText(id), ranks, session.ranks[id] || '', function (v) { session.ranks[id] = v; });
+        if (end) f.querySelector('select').disabled = true;
+        rows.appendChild(f);
+      });
+      box.appendChild(rows);
+      if (!end) box.appendChild(el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+        if (item.order.some(function (id) { return !session.ranks[id]; })) return info(t('matchIncomplete'));
+        session.matchRes = K.matchResult(session.ranks, item.expected);
+        answer(session.matchRes.ok);
+      } }));
+    } else {
+      var said = K.findPart(o, item.said), target = K.findPart(o, item.target);
+      var fs = el('fieldset', { class: 'qcm' }, [el('legend', { text: t('teachFeedbackPrompt', { a: n(said.name), b: n(target.name) }) })]);
+      item.options.forEach(function (id) {
+        var rid = 'fb-' + id;
+        fs.appendChild(el('div', { class: 'cbrow' + (end ? (id === item.good ? ' good' : session.picked === id ? ' bad' : '') : '') }, [
+          el('input', { type: 'radio', name: 'fb', id: rid, checked: session.picked === id, disabled: end, onchange: function () { session.picked = id; } }),
+          el('label', { for: rid, text: feedbackText(id, o, item) })
+        ]));
+      });
+      box.appendChild(fs);
+      if (!end) box.appendChild(el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+        if (!session.picked) return info(t('noSelection'));
+        answer(session.picked === item.good);
+      } }));
+    }
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Bilan métacognitif : prévision comparée au résultat, manière de réussir, ce qui a aidé, prochaine révision */
+  function renderBilan(entry) {
+    var kids = [el('h3', { text: t('bilanTitle') })];
+    if (typeof entry.pred === 'number') {
+      kids.push(el('p', { class: 'strong', text: t({ exact: 'calibExact', over: 'calibOver', under: 'calibUnder' }[K.calibrationKind(entry.pred, entry.score)], { pred: entry.pred, score: entry.score }) }));
+    }
+    var hows = [['', t('bilanNone')], ['alone', t('howAlone')], ['helped', t('howHelped')], ['review', t('howReview')]];
+    var helps = [['', t('bilanNone')]].concat(P.strategies.map(function (st) { return [st.id, n(st.label)]; }));
+    kids.push(el('div', { class: 'row' }, [
+      select('bilanhow', t('bilanHow'), hows, entry.bilan || '', function (v) { entry.bilan = v; save(); say(t('bilanSaved')); }),
+      select('bilanhelp', t('bilanHelp'), helps, entry.help || '', function (v) { entry.help = v; save(); say(t('bilanSaved')); })
+    ]));
+    if (entry.review) kids.push(el('p', { class: 'muted', text: t('reviewNext', { date: entry.review.due }) }));
+    return el('div', { class: 'panel bilan', style: { padding: '8px 12px 12px' } }, kids);
+  }
+
   function renderDone(o) {
     var acts = C.activities, i = acts.indexOf(session.act);
     return el('div', { class: 'activity' }, [
       el('p', { class: 'feedback ok strong', text: t('activityDone', { score: session.firstTry, total: session.questions.length }) }),
+      renderBilan(prog(session.objId)[session.act]),
       el('div', { class: 'misconception' }, [el('h3', { text: '⚠ ' + t('misconception') }), el('p', { text: n(o.misconception) })]),
       el('div', { class: 'row' }, [
         el('button', { type: 'button', class: 'btn', id: 'restart', text: t('restart'), onclick: function () { startSession(session.act); render(); } }),
@@ -1743,12 +2415,26 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
       el('strong', { text: t('register') + ' : ' }), t('registerObs') + '. ',
       el('strong', { text: t('limit') + ' : ' }), n(o.limit)
     ]));
-    stage.appendChild(select('actsel', t('activity'), C.activities.map(function (a) { return [a, actLabel(a)]; }), ui.act, function (v) { startSession(v); render(); }));
+    stage.appendChild(select('actsel', t('activity'), C.activities.map(function (a) { return [a, actOption(a)]; }), ui.act, function (v) { startSession(v); render(); }));
+    var lv = levelOf(ui.act), rec = P.levels.filter(function (x) { return x.id === K.recommendedLevel(S, S.current, o.id, P.levels); })[0];
+    stage.appendChild(el('p', { class: 'muted small levelinfo' }, [
+      lv ? t('levelGoal', { goal: n(lv.goal) }) + ' ' : '',
+      t('levelRecommended', { n: rec.id, name: n(rec.name) })
+    ]));
+    if (session && !session.done && ui.act !== 'discover' && !session.started) {
+      var total = session.questions.length, opts = [['', t('predictNone')]];
+      for (var k = 0; k <= total; k++) opts.push([String(k), String(k) + ' / ' + total]);
+      stage.appendChild(select('predsel', t('predictLabel'), opts, typeof session.pred === 'number' ? String(session.pred) : '', function (v) { session.pred = v === '' ? null : parseInt(v, 10); }));
+    }
     var body;
     if (ui.act === 'discover' || !session) body = renderDiscover(o);
     else if (session.done) body = renderDone(o);
     else if (session.act === 'show') body = renderShow(o);
     else if (session.act === 'arrow') body = renderArrow(o);
+    else if (session.act === 'match') body = renderMatch(o);
+    else if (session.act === 'write') body = renderWrite(o);
+    else if (session.act === 'audit') body = renderAudit(o);
+    else if (session.act === 'teach') body = renderTeach(o);
     else body = renderCheck(o);
     stage.appendChild(body);
     return stage;
@@ -1756,8 +2442,8 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
 
   function badges(objId) {
     var p = prog(objId);
-    var parts = [p.seen ? t('seen') : null].concat(['show', 'arrow', 'check'].map(function (a) { return p[a] && p[a].done ? actLabel(a) + ' ' + p[a].score + '/' + p[a].total : null; }));
-    return parts.filter(Boolean).join(' · ');
+    var nDone = K.GRADED.filter(function (a) { return p[a] && p[a].done; }).length;
+    return [p.seen ? t('seen') : null, nDone ? nDone + ' / ' + K.GRADED.length + ' ' + t('done') : null].filter(Boolean).join(' · ');
   }
 
   function renderGuided() {
@@ -1840,6 +2526,100 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
   }
 
   /* ---------- Réglages, profils, sauvegardes ---------- */
+  /* ---------- Mieux apprendre : révisions espacées, justesse des prévisions, conseil d'experts ---------- */
+  function resById(id) { return P.resources.filter(function (r) { return r.id === id; })[0]; }
+  function goReview(item) { S.view = 'guided'; ui.obj = item.obj; ui.selected = null; save(); startSession(item.act); render(); }
+  function renderTips() {
+    var box = el('section', { class: 'tips', 'aria-labelledby': 'tipstitle' });
+    box.appendChild(el('h2', { id: 'tipstitle', text: t('tipsTitle') }));
+    box.appendChild(el('p', { class: 'muted', text: t('tipsIntro') }));
+
+    box.appendChild(el('h3', { text: t('reviewDueTitle') }));
+    var due = K.dueReviews(S, S.current, today(), C.objects);
+    if (!due.length) box.appendChild(el('p', { class: 'feedback info', id: 'reviewnone', text: t('reviewNone') }));
+    else {
+      var ul = el('ul', { class: 'duelist', id: 'duelist' });
+      due.forEach(function (d) {
+        ul.appendChild(el('li', { class: 'duerow' }, [
+          el('span', { text: t('reviewItem', { object: n(obj(d.obj).name), activity: actLabel(d.act), date: d.due }) }),
+          el('button', { type: 'button', class: 'btn', 'data-due': d.obj + '/' + d.act, text: t('reviewGo'), onclick: function () { goReview(d); } })
+        ]));
+      });
+      box.appendChild(ul);
+    }
+
+    box.appendChild(el('h3', { text: t('calibTitle') }));
+    var c = K.calibrationSummary(S, S.current, C.objects);
+    box.appendChild(el('p', { id: 'calibsum', text: c.n ? t('calibSummary', { n: c.n, exact: c.exact, over: c.over, under: c.under }) : t('calibNone') }));
+
+    box.appendChild(el('h3', { text: t('level') + ' 1 → 6' }));
+    var ol = el('ol', { class: 'levellist' });
+    P.levels.forEach(function (lv) {
+      ol.appendChild(el('li', {}, [el('strong', { text: n(lv.name) + ' (' + n(lv.verb) + ') : ' }), n(lv.goal) + ' ', el('span', { class: 'muted', text: '[' + lv.acts.map(actLabel).join(', ') + ']' })]));
+    });
+    box.appendChild(ol);
+
+    box.appendChild(el('h3', { text: t('expertsTitle') }));
+    P.experts.forEach(function (e) {
+      var kids = [
+        el('summary', { text: n(e.name) }),
+        el('p', {}, [el('strong', { text: t('expertPrinciple') + ' : ' }), n(e.principle)]),
+        el('p', {}, [el('strong', { text: t('expertApp') + ' : ' }), n(e.app)]),
+        el('p', { class: 'muted' }, [el('strong', { text: t('limit') + ' : ' }), n(e.limit)])
+      ];
+      if (e.res.length) {
+        kids.push(el('p', { class: 'strong', text: t('expertMore') + ' :' }));
+        kids.push(el('ul', {}, e.res.map(function (id) {
+          var r = resById(id);
+          return el('li', {}, [r.url ? el('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', text: r.title }) : r.title]);
+        })));
+      }
+      box.appendChild(el('details', { class: 'panel expert', id: 'expert-' + e.id }, kids));
+    });
+    return box;
+  }
+
+  /* ---------- Ressources : bibliographie, webographie, vidéographie ---------- */
+  var LIC_KEY = { ccbysa: 'licCcbysa', cc: 'licCc', free: 'licFree', paid: 'licPaid', check: 'licCheck' };
+  var KIND_KEY = { bib: 'kindBib', web: 'kindWeb', video: 'kindVideo' };
+  var TYPE_KEY = { article: 'typeArticle', book: 'typeBook', report: 'typeReport', pdf: 'typePdf', page: 'typePage', video: 'typeVideo' };
+  function renderRes() {
+    var f = ui.resF;
+    function filter(id, label, key, options) {
+      return select(id, label, [['', t('fAll')]].concat(options), f[key], function (v) { f[key] = v; render(); say(t('resCount', { n: K.filterResources(P.resources, f).length })); });
+    }
+    var box = el('section', { class: 'resources', 'aria-labelledby': 'restitle' });
+    box.appendChild(el('h2', { id: 'restitle', text: t('resTitle') }));
+    box.appendChild(el('p', { class: 'muted', text: t('resIntro') }));
+    box.appendChild(el('div', { class: 'controls' }, [
+      filter('fkind', t('fKind'), 'kind', Object.keys(KIND_KEY).map(function (k) { return [k, t(KIND_KEY[k])]; })),
+      filter('flic', t('fLic'), 'lic', Object.keys(LIC_KEY).map(function (k) { return [k, t(LIC_KEY[k])]; })),
+      filter('flevel', t('fLevel'), 'level', [1, 2, 3].map(function (k) { return [String(k), t('resLvl' + k)]; })),
+      filter('flang', t('fLang'), 'lang', [['fr', t('langFr')], ['en', t('langEn')]]),
+      filter('ftheme', t('fTheme'), 'theme', [['lexique', t('themeLexique')], ['apprendre', t('themeApprendre')]])
+    ]));
+    var list = K.filterResources(P.resources, f);
+    box.appendChild(el('p', { class: 'muted', id: 'rescount', text: t('resCount', { n: list.length }) }));
+    if (!list.length) box.appendChild(el('p', { class: 'feedback info', text: t('resNone') }));
+    var ul = el('ul', { class: 'reslist' });
+    list.forEach(function (r) {
+      var badges = [t(KIND_KEY[r.kind]), t(TYPE_KEY[r.type]), t(r.lang === 'fr' ? 'langFr' : 'langEn'), t('resLvl' + r.level), t(r.theme === 'lexique' ? 'themeLexique' : 'themeApprendre')];
+      ul.appendChild(el('li', { class: 'rescard', id: 'res-' + r.id }, [
+        el('h3', { text: r.title, lang: r.lang }),
+        el('p', { class: 'muted small', text: t('resBy', { by: r.by, year: r.year }) + (r.dur ? ' · ' + t('resDuration', { d: r.dur }) : '') }),
+        el('p', { class: 'badges' }, badges.map(function (b) { return el('span', { class: 'badge', text: b }); }).concat([el('span', { class: 'badge lic-' + r.lic, text: t(LIC_KEY[r.lic]) })])),
+        el('p', { text: n(r.note) }),
+        el('p', { class: 'muted small', text: t(r.status === 'cited' ? 'resStatusCited' : 'resStatusSearch', { date: r.seen }) }),
+        r.url
+          ? el('div', { class: 'row' }, [el('a', { class: 'btn', href: r.url, target: '_blank', rel: 'noopener noreferrer', text: t('resOpen') + ' ↗' }), el('code', { class: 'url small', text: r.url })])
+          : el('p', { class: 'muted small', text: t('resNoUrl') })
+      ]));
+    });
+    box.appendChild(ul);
+    box.appendChild(el('p', { class: 'warning', text: t('resLimit') }));
+    return box;
+  }
+
   function applySettings() {
     var h = document.documentElement;
     h.lang = S.lang;
@@ -1882,13 +2662,14 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     reader.readAsArrayBuffer(file);
   }
   function exportCsv() {
-    var rows = [['pseudo', 'piece', 'objet', 'activite', 'vu', 'termine', 'score_premier_coup', 'total']];
+    var rows = [['pseudo', 'piece', 'objet', 'niveau', 'activite', 'vu', 'termine', 'score_premier_coup', 'total', 'prevision', 'bilan', 'aide', 'date', 'prochaine_revision']];
     S.profiles.forEach(function (pr) {
       C.objects.forEach(function (o) {
         var p = (S.progress[pr.id] || {})[o.id] || {};
-        ['show', 'arrow', 'check'].forEach(function (a) {
+        K.GRADED.forEach(function (a) {
           var r = p[a] || {};
-          rows.push([pr.pseudo || t('guest'), room(o.room).name.fr, o.name.fr, a, p.seen ? 1 : 0, r.done ? 1 : 0, r.score === undefined ? '' : r.score, r.total === undefined ? '' : r.total]);
+          rows.push([pr.pseudo || t('guest'), room(o.room).name.fr, o.name.fr, levelOf(a).id, a, p.seen ? 1 : 0, r.done ? 1 : 0, r.score === undefined ? '' : r.score, r.total === undefined ? '' : r.total,
+            r.pred === undefined ? '' : r.pred, r.bilan || '', r.help || '', r.at || '', r.review ? r.review.due : '']);
         });
       });
     });
@@ -1951,7 +2732,7 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
           S.current = v; ui.newProfile = false;
           save(); startSession('discover'); render();
         }),
-        select('viewsel', t('view'), [['guided', t('viewGuided')], ['free', t('viewFree')], ['map', t('viewMap')]], S.view, function (v) { S.view = v; ui.freeOpen = false; save(); render(); })
+        select('viewsel', t('view'), [['guided', t('viewGuided')], ['free', t('viewFree')], ['map', t('viewMap')], ['tips', t('viewTips')], ['res', t('viewRes')]], S.view, function (v) { S.view = v; ui.freeOpen = false; save(); render(); })
       ]),
       ui.newProfile ? renderNewProfile() : null,
       el('details', { class: 'panel', id: 'settings', open: ui.settingsOpen }, [
@@ -1983,6 +2764,8 @@ if (typeof module !== 'undefined') module.exports = MINDMAP;
     root.appendChild(renderHeader());
     var main = el('main', { id: 'main' });
     if (S.view === 'map') { main.appendChild(el('h2', { class: 'sr-only', text: t('viewMap') })); main.appendChild(renderMap()); }
+    else if (S.view === 'tips') main.appendChild(renderTips());
+    else if (S.view === 'res') main.appendChild(renderRes());
     else if (S.view === 'free') main.appendChild(renderFree());
     else main.appendChild(renderGuided());
     root.appendChild(main);

@@ -15,10 +15,13 @@ Offline, single-file educational app: a French "visual dictionary" of the house 
 - `src/template.html` holds CSS and placeholders `{{CONFIG}} {{CORE}} {{CONTENT}} {{MAP}} {{APP}}`, inlined by `build.js`.
 - `src/content.js` (`CONTENT`): `rooms` (general, cuisine, sdb) and `objects` (each has a `room`, optional non-interactive `deco` shapes drawn underneath) → parts with shapes (rect/circle/ellipse/poly/line in a 460×340 viewBox, drawn in list order, later = on top), arrow target `a`, names/definitions via `L(fr, ht, en, es)`, UI strings.
 - `src/core.js` (`CORE`): i18n helpers, geometry (`partAt` = topmost part), label layout, validators, attempt engine (hint1 → hint2 → solution after 3 fails), linter, IndexedDB store with memory fallback, store-only ZIP, CSV.
+- `src/pedagogie.js` (`PEDAGO`): 6 niveaux (`levels`, chaque activité notée dans un seul niveau), étapes et retours du niveau 6, stratégies du bilan, 6 experts, ressources. Seul fichier autorisé à contenir des adresses https (le build refuse toute autre adresse). Une ressource sans adresse doit avoir le statut `cited`; ne jamais inventer titre, auteur, licence ou URL (`CORE.lintPedago`).
 - `src/mindmap.js` (`MINDMAP`): draggable 3-level mind map (rooms → objects → parts, one expanded path), radial layout by equal arc length + overlap relaxation, info panel inside the frame.
 - `src/app.js`: full re-render UI built with `textContent` only (never innerHTML).
 
 ## Conventions
+- Activités notées : `CORE.GRADED`. Ajouter une activité = la mettre dans `CONTENT.activities`, dans un niveau de `PEDAGO.levels`, dans `startSession`/`answer`/`renderStage` (app.js) avec ses 2 aides, et dans les tests.
+- Révision espacée : `CORE.nextReview` (boîtes 1, 3, 7, 14, 30 jours ; 80 % pour monter, sinon boîte 1).
 - QCM intruders come only from other rooms and never share a name with anything in the object's room (`CORE.roomNames`).
 - Every learner-facing string must exist in fr/ht/en/es; misconceptions start with "Croire que"; French part names start with an article.
 - Never use prompt()/alert()/confirm() or rely on downloads in the online version: the artifact sandbox ignores them (`CAN_DOWNLOAD` hides export buttons there).

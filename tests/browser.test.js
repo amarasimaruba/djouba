@@ -106,6 +106,55 @@ async function axe(page, where) {
     await page.locator('.stage').screenshot({ path: path.join(shots, cfg.name + '-exercice-qcm.png') });
     ok(cfg.name + ' : exercices utilisables (clic réel), axe sans violation');
 
+    // Niveaux 3 à 6 : vraies saisies au clavier et à la souris, contraste vérifié par axe
+    await page.selectOption('#actsel', 'match');
+    var rowsIds = await page.evaluate(function () { return APP.session().match.rows; });
+    for (var mi = 0; mi < rowsIds.length; mi++) await page.selectOption('#ms' + mi, rowsIds[mi]);
+    await axe(page, cfg.name + ' assembler');
+    await page.click('#validate');
+    assert.ok(/Bravo/.test(await page.textContent('.feedback')), cfg.name + ' assembler : bonne réponse refusée');
+    await page.selectOption('#actsel', 'write');
+    var wname = await page.evaluate(function () { var s = APP.session(), o = CONTENT.objects.filter(function (x) { return x.id === s.objId; })[0]; return CORE.findPart(o, s.questions[0]).name.fr; });
+    await page.fill('#writeinp', wname.replace(/^(le |la |les |l')/, '').toUpperCase());
+    await axe(page, cfg.name + ' écrire');
+    await page.press('#writeinp', 'Enter');
+    assert.ok(/Bravo/.test(await page.textContent('.feedback')), cfg.name + ' écrire : validation par la touche Entrée');
+    await page.selectOption('#actsel', 'audit');
+    await noHScroll(page, cfg.name + ' auditer');
+    await axe(page, cfg.name + ' auditer');
+    await page.selectOption('#actsel', 'teach');
+    await noHScroll(page, cfg.name + ' transmettre');
+    await axe(page, cfg.name + ' transmettre');
+    await page.locator('.stage').screenshot({ path: path.join(shots, cfg.name + '-niveau-transmetteur.png') });
+    var small2 = await page.$$eval('.stage button, .stage select, .stage .btn, .stage .textin, .stage .cbrow label', function (els) {
+      return els.filter(function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5); }).map(function (e) { return e.id || e.textContent.slice(0, 20); });
+    });
+    assert.deepStrictEqual(small2, [], 'cibles < 44 px (niveaux) : ' + small2.join(', '));
+    ok(cfg.name + ' : niveaux 3 à 6 utilisables (menus, saisie, Entrée), axe avec contraste, cibles ≥ 44 px');
+
+    // Mieux apprendre et Ressources
+    await page.selectOption('#viewsel', 'tips');
+    await page.waitForSelector('.expert');
+    await page.click('#expert-neuro summary');
+    await noHScroll(page, cfg.name + ' mieux apprendre');
+    await axe(page, cfg.name + ' mieux apprendre');
+    await page.screenshot({ path: path.join(shots, cfg.name + '-mieux-apprendre.png'), fullPage: true });
+    await page.selectOption('#viewsel', 'res');
+    await page.waitForSelector('.rescard');
+    await noHScroll(page, cfg.name + ' ressources');
+    await axe(page, cfg.name + ' ressources');
+    await page.screenshot({ path: path.join(shots, cfg.name + '-ressources.png'), fullPage: true });
+    await page.selectOption('#fkind', 'video');
+    var vcount = await page.$$eval('.rescard', function (c) { return c.length; });
+    assert.ok(vcount >= 3 && vcount < 18, 'filtre vidéo : ' + vcount);
+    var smallRes = await page.$$eval('.resources a.btn, .resources select', function (els) {
+      return els.filter(function (e) { var r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map(function (e) { return e.id || e.textContent.slice(0, 20); });
+    });
+    assert.deepStrictEqual(smallRes, [], 'cibles < 44 px (ressources) : ' + smallRes.join(', '));
+    await axe(page, cfg.name + ' ressources filtrées');
+    await page.selectOption('#viewsel', 'guided');
+    ok(cfg.name + ' : « Mieux apprendre » et « Ressources » sans débordement, axe avec contraste, liens sûrs');
+
     // Carte mentale
     await page.selectOption('#viewsel', 'map');
     await page.waitForSelector('.mapnode.branch');
@@ -172,7 +221,7 @@ async function axe(page, where) {
     var dl2 = page.waitForEvent('download');
     await page.click('#expcsv');
     var csv = fs.readFileSync(await (await dl2).path(), 'utf8');
-    assert.ok(/^\uFEFFpseudo;piece;objet;activite/.test(csv));
+    assert.ok(/^\uFEFFpseudo;piece;objet;niveau;activite;vu;termine;score_premier_coup;total;prevision;bilan;aide;date;prochaine_revision/.test(csv));
     ok(cfg.name + ' : export ZIP → restauration, export CSV');
 
     assert.deepStrictEqual(requests, [], 'requêtes réseau : ' + requests.join(', '));

@@ -29,10 +29,10 @@ async function test(name, fn) { await fn(); passed++; console.log('  ✓ ' + nam
   await wait(80);
   var C = w.CONTENT, K = w.CORE;
 
-  await test('démarrage : titre, 4 langues, 3 affichages, aucune erreur', async function () {
+  await test('démarrage : titre, 4 langues, 5 affichages, aucune erreur', async function () {
     assert.strictEqual($('h1').textContent, 'Mon dictionnaire visuel : la maison');
     assert.strictEqual($$('#langsel option').length, 4);
-    assert.strictEqual($$('#viewsel option').length, 3);
+    assert.strictEqual($$('#viewsel option').length, 5);
     assert.strictEqual($('#objtitle').textContent, 'la maison');
     assert.deepStrictEqual(errors, []);
   });
@@ -80,7 +80,10 @@ async function test(name, fn) { await fn(); passed++; console.log('  ✓ ' + nam
       click($('#nextq'));
     }
     var n = C.objects[0].parts.length;
-    assert.strictEqual(JSON.stringify(w.APP.state().progress.p1.maison.show), JSON.stringify({ done: true, score: n - 1, total: n }));
+    var e = w.APP.state().progress.p1.maison.show;
+    assert.strictEqual(e.done, true); assert.strictEqual(e.score, n - 1); assert.strictEqual(e.total, n);
+    assert.strictEqual(e.review.box, 1, 'score < 80 % : retour dans la boîte 1');
+    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(e.review.due));
     assert.ok(/Croire que le toit et le plafond/.test($('.misconception').textContent));
   });
   await axe('fin d\'activité');
@@ -146,6 +149,208 @@ async function test(name, fn) { await fn(); passed++; console.log('  ✓ ' + nam
     assert.strictEqual($('#objtitle').textContent, 'les toilettes');
     assert.ok($('#nextobj').disabled);
   });
+
+  var P = w.PEDAGO;
+  function lastText() { return $('.feedback') ? $('.feedback').textContent : ''; }
+  function pickRows(rows, getter) { rows.forEach(function (id, i) { change('#ms' + i, getter(id, i)); }); }
+
+  await test('niveau 3 · assembler : menus, 2 aides, solution, prévision comparée au résultat', async function () {
+    change('#objsel', 'maison'); change('#actsel', 'match');
+    var s = w.APP.session(), q = s.match;
+    assert.ok(q.rows.length >= 4 && q.rows.length <= 5);
+    assert.strictEqual($$('.matchrows select').length, q.rows.length);
+    assert.ok($('#predsel'), 'prévision proposée avant la première réponse');
+    change('#predsel', '0');
+    click($('#validate'));
+    assert.ok(/Choisis une définition pour chaque mot/.test(lastText()));
+    assert.strictEqual(s.att.fails, 0, 'une saisie incomplète ne compte pas comme un essai');
+    var shifted = function (id, i) { return q.rows[(i + 1) % q.rows.length]; };
+    pickRows(q.rows, shifted); click($('#validate'));
+    assert.ok(/0 réponses sur \d sont justes/.test(lastText()), lastText());
+    assert.ok(!$('#predsel'), 'la prévision est verrouillée après la première réponse');
+    pickRows(q.rows, shifted); click($('#validate'));
+    assert.ok(/À revoir : /.test(lastText()), lastText());
+    pickRows(q.rows, shifted); click($('#validate'));
+    assert.ok(/La réponse était/.test(lastText()));
+    assert.ok($$('.matchrows select').every(function (x) { return x.disabled; }));
+    click($('#nextq'));
+    assert.ok(s.done);
+    var e = w.APP.state().progress.p1.maison.match;
+    assert.strictEqual(e.score, 0); assert.strictEqual(e.pred, 0);
+    assert.ok(/Tu avais prévu 0, tu as eu 0 : ta prévision était juste/.test($('.bilan').textContent));
+    // deuxième passage : tout juste du premier coup
+    click($('#restart'));
+    change('#predsel', '1');
+    pickRows(w.APP.session().match.rows, function (id) { return id; }); click($('#validate'));
+    assert.ok(/Bravo/.test(lastText()));
+    click($('#nextq'));
+    e = w.APP.state().progress.p1.maison.match;
+    assert.strictEqual(e.score, 1); assert.strictEqual(e.review.box, 2, 'échec puis réussite : boîte 2 (3 jours)');
+    assert.ok(/ta prévision était juste/.test($('.bilan').textContent));
+  });
+  await axe('niveau 3 : fin d\'activité et bilan');
+
+  await test('bilan métacognitif : « comment » et « ce qui a aidé » enregistrés', async function () {
+    change('#bilanhow', 'helped'); change('#bilanhelp', 'letter');
+    var e = w.APP.state().progress.p1.maison.match;
+    assert.strictEqual(e.bilan, 'helped'); assert.strictEqual(e.help, 'letter');
+    assert.ok(/Prochaine révision conseillée : \d{4}-\d{2}-\d{2}/.test($('.bilan').textContent));
+    assert.strictEqual($$('#bilanhelp option').length, P.strategies.length + 1);
+  });
+
+  await test('niveau 4 · écrire : contrôle indulgent, 2 aides, saisie vide sans pénalité', async function () {
+    change('#actsel', 'write');
+    var s = w.APP.session(), o = C.objects[0];
+    function type(v) { var i = $('#writeinp'); i.value = v; i.dispatchEvent(new w.Event('input', { bubbles: true })); $('#validate').closest('form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); }
+    type('   ');
+    assert.ok(/Écris d'abord un mot/.test(lastText()));
+    assert.strictEqual(s.att.fails, 0);
+    var p = K.findPart(o, s.questions[0]);
+    type('zzz');
+    assert.ok(/Indice/.test(lastText()) && lastText().indexOf(K.tr(p.def, 'fr')) !== -1);
+    type('zzz');
+    assert.ok(/commence par « /.test(lastText()) && /lettres/.test(lastText()));
+    type(K.tr(p.name, 'fr').replace(/^(le |la |les |l')/, '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+    assert.ok(/Bravo/.test(lastText()), 'accents, majuscules et article ignorés : ' + lastText());
+    assert.strictEqual(s.firstTry, 0, 'réussite après deux erreurs : pas du premier coup');
+    click($('#nextq'));
+    type('zzz'); type('zzz'); type('zzz');
+    assert.ok(/La réponse était/.test(lastText()));
+    assert.ok(!$('#writeinp'));
+    while (!s.done) { click($('#nextq')); if (s.done) break; type(K.tr(K.findPart(o, s.questions[s.idx]).name, 'fr')); assert.ok(/Bravo/.test(lastText())); }
+    assert.strictEqual(w.APP.state().progress.p1.maison.write.done, true);
+  });
+  await axe('niveau 4 : écrire');
+
+  await test('niveau 5 · auditer : 3 fiches, 2 aides, ligne fausse mise en évidence', async function () {
+    change('#actsel', 'audit');
+    var s = w.APP.session();
+    assert.strictEqual($$('.auditrow').length, 3);
+    var item = s.items[0], wrong = (item.wrong + 1) % 3;
+    click($('#validate'));
+    assert.ok(/Choisis d'abord/.test(lastText()));
+    change('#auditsel', String(wrong)); click($('#validate'));
+    assert.ok(/n'est pas dans la liste/.test(lastText()));
+    change('#auditsel', String(wrong)); click($('#validate'));
+    assert.ok(/La ligne \d est juste/.test(lastText()));
+    var shown = parseInt(lastText().match(/La ligne (\d) est juste/)[1], 10) - 1;
+    assert.notStrictEqual(shown, item.wrong, 'l\'aide ne désigne jamais la ligne fausse');
+    change('#auditsel', String(wrong)); click($('#validate'));
+    assert.ok(/décrit en fait/.test(lastText()));
+    assert.strictEqual($$('.auditrow.bad').length, 1);
+    assert.strictEqual($$('.auditrow')[item.wrong].className.indexOf('bad') !== -1, true);
+    click($('#nextq'));
+    while (!s.done) { change('#auditsel', String(s.items[s.idx].wrong)); click($('#validate')); assert.ok(/Bravo/.test(lastText())); click($('#nextq')); }
+    assert.strictEqual(w.APP.state().progress.p1.maison.audit.score, 2);
+  });
+  await axe('niveau 5 : auditer');
+
+  await test('niveau 6 · transmettre : ordre des étapes puis bon retour à un élève', async function () {
+    change('#actsel', 'teach');
+    var s = w.APP.session(), item = s.items[0];
+    assert.strictEqual($$('.matchrows select').length, 4);
+    function rank(fn) { item.order.forEach(function (id, i) { change('#st' + i, fn(id)); }); }
+    rank(function (id) { return String(5 - parseInt(item.expected[id], 10)); });
+    click($('#validate'));
+    assert.ok(/étapes sur 4 sont à la bonne place/.test(lastText()), lastText());
+    rank(function (id) { return String(5 - parseInt(item.expected[id], 10)); }); click($('#validate'));
+    assert.ok(/Deuxième aide/.test(lastText()) && /Installer le décor/.test(lastText()), lastText());
+    rank(function (id) { return item.expected[id]; }); click($('#validate'));
+    assert.ok(/Bravo/.test(lastText()), lastText());
+    click($('#nextq'));
+    var fb = w.APP.session().items[1];
+    assert.strictEqual($$('input[type=radio][name=fb]').length, 3);
+    var wrongId = fb.options.filter(function (x) { return x !== fb.good; })[0];
+    click($('#validate'));
+    assert.ok(/Choisis d'abord/.test(lastText()));
+    $('#fb-' + wrongId).checked = true; $('#fb-' + wrongId).dispatchEvent(new w.Event('change', { bubbles: true }));
+    click($('#validate'));
+    assert.ok(/ne donne pas tout de suite la réponse/.test(lastText()));
+    $('#fb-' + fb.good).checked = true; $('#fb-' + fb.good).dispatchEvent(new w.Event('change', { bubbles: true }));
+    click($('#validate'));
+    assert.ok(/Bravo/.test(lastText()));
+    var good = $('.cbrow.good label').textContent;
+    assert.ok(/Relis ce que veut dire ce mot/.test(good) && good.indexOf(K.tr(K.findPart(C.objects[0], fb.target).name, 'fr')) === -1, 'le bon retour ne donne pas la réponse');
+    click($('#nextq'));
+    assert.ok(w.APP.session().done);
+  });
+  await axe('niveau 6 : transmettre');
+
+  await test('les 4 nouvelles activités s\'affichent sans erreur dans les 4 langues pour les 12 objets', async function () {
+    var langs = ['fr', 'ht', 'en', 'es'], keep = JSON.stringify(w.APP.state().progress);
+    for (var li = 0; li < langs.length; li++) {
+      change('#langsel', langs[li]);
+      for (var oi = 0; oi < C.objects.length; oi++) {
+        change('#objsel', C.objects[oi].id);
+        ['match', 'write', 'audit', 'teach'].forEach(function (a) {
+          w.APP.startSession(a);
+          var txt = $('.stage').textContent;
+          assert.ok(txt.length > 50 && !/undefined|\[object|\{[a-z]+\}/.test(txt), langs[li] + ' ' + C.objects[oi].id + ' ' + a + ' : ' + txt.slice(0, 120));
+        });
+      }
+    }
+    change('#langsel', 'fr'); change('#objsel', 'maison');
+    w.APP.state().progress = JSON.parse(keep); // ne garde pas les « vu » créés par ce parcours (la carte mentale en dépend)
+    assert.deepStrictEqual(errors, []);
+  });
+
+  await test('mode rappel : noms cachés, la réponse apparaît après le toucher', async function () {
+    w.APP.startSession('discover');
+    $('#recall').checked = true; $('#recall').dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.strictEqual($$('.plate .label').length, 0);
+    assert.strictEqual($$('.partlist .chip').length, 0, 'la liste des noms est masquée');
+    click($('g.part[data-part="toit"]'));
+    assert.strictEqual($$('.plate .label').length, 1);
+    assert.ok($('.defcard').textContent.indexOf('le toit') !== -1);
+    $('#recall').checked = false; $('#recall').dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.strictEqual($$('.plate .label').length, C.objects[0].parts.length);
+  });
+  await axe('mode rappel');
+
+  await test('mieux apprendre : révisions dues, justesse des prévisions, 6 experts avec limite', async function () {
+    change('#viewsel', 'tips');
+    assert.ok($('#calibsum').textContent.indexOf('prévisions') !== -1);
+    assert.ok($('#reviewnone'), 'rien n\'est dû le jour même d\'une réussite');
+    var st = w.APP.state();
+    st.progress.p1.maison.match.review = { box: 1, due: '2000-01-01' };
+    change('#viewsel', 'guided'); change('#viewsel', 'tips');
+    assert.strictEqual($$('#duelist .duerow').length, 1);
+    assert.ok(/la maison · Assemble \(prévu le 2000-01-01\)/.test($('#duelist').textContent), $('#duelist').textContent);
+    assert.strictEqual($$('.expert').length, 6);
+    assert.ok($$('.expert').every(function (e) { return /Limite/.test(e.textContent); }));
+    assert.ok($$('.expert a[target=_blank]').every(function (a) { return /noopener/.test(a.rel) && /^https:/.test(a.href); }));
+    click($('[data-due="maison/match"]'));
+    assert.strictEqual(w.APP.state().view, 'guided');
+    assert.strictEqual($('#actsel').value, 'match');
+    assert.strictEqual($('#objtitle').textContent, 'la maison');
+  });
+  await axe('mieux apprendre');
+  change('#viewsel', 'tips'); await axe('mieux apprendre (vue)');
+
+  await test('ressources : 3 listes, filtres déroulants, liens sûrs, aucune ressource sans statut', async function () {
+    change('#viewsel', 'res');
+    assert.strictEqual($$('.rescard').length, P.resources.length);
+    assert.ok(/ressources affichées/.test($('#rescount').textContent));
+    assert.ok($$('.rescard a.btn').every(function (a) { return a.target === '_blank' && /noopener/.test(a.rel) && /noreferrer/.test(a.rel) && /^https:\/\//.test(a.href); }));
+    assert.ok($$('.rescard').every(function (c) { return /Vu dans les résultats|Cité par une autre/.test(c.textContent); }));
+    change('#fkind', 'video');
+    assert.strictEqual($$('.rescard').length, P.resources.filter(function (r) { return r.kind === 'video'; }).length);
+    assert.ok($$('.rescard').every(function (c) { return /Durée/.test(c.textContent); }));
+    change('#fkind', ''); change('#flic', 'paid');
+    assert.strictEqual($$('.rescard').length, 1);
+    assert.ok(/Pas d'adresse vérifiée/.test($('.rescard').textContent) && !$('.rescard a'));
+    change('#flic', 'ccbysa'); change('#fkind', 'bib');
+    assert.strictEqual($$('.rescard').length, 0);
+    assert.ok(/Aucune ressource ne correspond/.test($('main').textContent));
+    change('#fkind', ''); change('#flic', '');
+    assert.ok(/Limite : liste courte/.test($('.resources .warning').textContent));
+    change('#langsel', 'en');
+    assert.ok(/Open in a new tab/.test($('.rescard').textContent));
+    change('#langsel', 'fr');
+    assert.deepStrictEqual(errors, []);
+  });
+  await axe('ressources');
+  change('#viewsel', 'guided');
 
   await test('vue libre : galerie de 6 objets', async function () {
     change('#viewsel', 'free');

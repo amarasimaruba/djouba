@@ -1,11 +1,11 @@
 /* Interface : vues guidée / libre / carte mentale, planches fléchées,
  * activités avec 2 aides avant la solution, profils, réglages, sauvegardes. */
 (function () {
-  var C = CONTENT, K = CORE, M = MINDMAP;
+  var C = CONTENT, K = CORE, M = MINDMAP, P = PEDAGO;
   var NS = 'http://www.w3.org/2000/svg';
   var S = K.defaultState();
   var store = K.memoryStore();
-  var ui = { obj: C.objects[0].id, act: 'discover', freeOpen: false, selected: null, mapPath: [], mapPos: {}, mapInfo: null, mapFocus: null, notice: '' };
+  var ui = { obj: C.objects[0].id, act: 'discover', freeOpen: false, selected: null, mapPath: [], mapPos: {}, mapInfo: null, mapFocus: null, notice: '', recall: false, resF: { kind: '', lic: '', level: '', lang: '', theme: '' } };
   var session = null;
   var svgCount = 0;
   var root, live;
@@ -55,7 +55,16 @@
   function save() { return store.set('state', S).catch(function () { /* stockage indisponible */ }); }
   function say(msg) { live.textContent = ''; setTimeout(function () { live.textContent = msg; }, 30); }
   function prog(objId) { return K.objProgress(S, S.current, objId); }
-  function actLabel(a) { return t({ discover: 'actDiscover', show: 'actShow', arrow: 'actArrow', check: 'actCheck' }[a]); }
+  function actLabel(a) { return t({ discover: 'actDiscover', show: 'actShow', arrow: 'actArrow', check: 'actCheck', match: 'actMatch', write: 'actWrite', audit: 'actAudit', teach: 'actTeach' }[a]); }
+  function levelOf(a) { return P.levels.filter(function (lv) { return lv.acts.indexOf(a) !== -1; })[0] || null; }
+  function actOption(a) { var lv = levelOf(a); return lv ? t('level') + ' ' + lv.id + ' · ' + n(lv.name) + ' : ' + actLabel(a) : actLabel(a); }
+  function today() { return K.dayKey(Date.now()); }
+  function stepText(id) { return n(P.teachSteps.filter(function (x) { return x.id === id; })[0].text); }
+  function feedbackText(id, o, item) {
+    var opt = P.feedbackOptions.filter(function (x) { return x.id === id; })[0];
+    var said = K.findPart(o, item.said), target = K.findPart(o, item.target);
+    return K.fmt(n(opt.text), { a: n(said.name), b: n(target.name), def: n(said.def) });
+  }
   function speak(text) {
     var lang = C.langs.filter(function (l) { return l.id === S.lang; })[0];
     var synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
@@ -150,8 +159,19 @@
     if (act === 'show') session.questions = K.buildShowQuestions(o, rand);
     if (act === 'arrow') session.questions = K.buildArrowQuestions(o, rand);
     if (act === 'check') { session.questions = [0]; session.check = K.buildCheckQuestion(C.objects, o.id, S.lang, rand); session.ticked = []; }
+    if (act === 'match') { session.match = K.buildMatchQuestion(o, rand); session.questions = [0]; session.given = {}; }
+    if (act === 'write') { session.questions = K.buildWriteQuestions(o, rand); session.typed = ''; }
+    if (act === 'audit') { session.items = K.buildAuditQuestions(o, rand, 3); session.questions = [0, 1, 2]; }
+    if (act === 'teach') {
+      session.items = K.buildTeachQuestions(o, rand, P.teachSteps.map(function (x) { return x.id; }), P.feedbackOptions.map(function (x) { return x.id; }),
+        P.feedbackOptions.filter(function (x) { return x.good; })[0].id);
+      session.questions = [0, 1]; session.ranks = {}; session.picked = null;
+    }
+    session.pred = null;
+    session.started = false;
     session.answer = null;
   }
+  function currentItem() { return session.items[session.idx]; }
   function currentPartId() { return session.questions[session.idx]; }
   function feedbackFor(status, hints, solutionText) {
     if (status === 'correct') return [t('correct')];
@@ -161,9 +181,32 @@
   }
   function answer(ok) {
     var o = obj(session.objId);
+    session.started = true;
     var res = K.submitAttempt(session.att, ok);
     var hints, sol;
-    if (session.act === 'check') {
+    if (session.act === 'match') {
+      var mr = session.matchRes;
+      hints = [t('hintMatchCount', { n: mr.right, total: mr.total }), t('hintMatchWrong', { words: mr.wrong.map(function (id) { return n(K.findPart(o, id).name); }).join(', ') })];
+      sol = session.match.rows.map(function (id) { var q = K.findPart(o, id); return n(q.name) + ' : ' + n(q.def); }).join(' ; ');
+    } else if (session.act === 'write') {
+      var wp = K.findPart(o, currentPartId());
+      hints = [t('hintDef', { def: n(wp.def) }), t('hintLetter', { letter: K.firstLetter(n(wp.name), S.lang) }) + ' ' + t('hintLength', { n: K.answerKey(n(wp.name), S.lang).replace(/[^\p{L}\p{N}]/gu, '').length })];
+      sol = n(wp.name);
+    } else if (session.act === 'audit') {
+      var au = currentItem();
+      hints = [t('hintAudit1'), t('hintAudit2', { n: (au.wrong === 0 ? 1 : 0) + 1 })];
+      sol = t('solutionAudit', { n: au.wrong + 1, word: n(K.findPart(o, au.donor).name) });
+    } else if (session.act === 'teach') {
+      var ti = currentItem();
+      if (ti.kind === 'steps') {
+        var tr2 = session.matchRes;
+        hints = [t('hintTeach1', { n: tr2.right, total: tr2.total }), t('hintTeach2', { step: stepText(P.teachSteps[0].id) })];
+        sol = P.teachSteps.map(function (st, i) { return (i + 1) + '. ' + n(st.text); }).join(' ');
+      } else {
+        hints = [t('hintTeachFb1'), t('hintTeachFb2')];
+        sol = feedbackText(ti.good, o, ti);
+      }
+    } else if (session.act === 'check') {
       var opts = session.check.options;
       var intr = opts.filter(function (x) { return !x.good && session.ticked.indexOf(x.key) !== -1; })[0] || opts.filter(function (x) { return !x.good; })[0];
       hints = [t('hintCount', { n: session.check.answer.length }), t('hintIntruder', { word: n(intr.name), object: n(obj(intr.from).name) })];
@@ -189,9 +232,16 @@
     session.feedback = [];
     session.status = null;
     session.answer = null;
+    session.typed = '';
+    session.ranks = {};
+    session.picked = null;
     if (session.idx >= session.questions.length) {
       session.done = true;
-      prog(session.objId)[session.act] = { done: true, score: session.firstTry, total: session.questions.length };
+      var old = prog(session.objId)[session.act];
+      var entry = { done: true, score: session.firstTry, total: session.questions.length, at: today() };
+      if (typeof session.pred === 'number') entry.pred = session.pred;
+      entry.review = K.nextReview(old && old.review, entry.score, entry.total, Date.now());
+      prog(session.objId)[session.act] = entry;
       save();
       say(t('activityDone', { score: session.firstTry, total: session.questions.length }));
     }
@@ -201,17 +251,23 @@
   /* ---------- Rendu des activités ---------- */
   function renderDiscover(o) {
     var box = el('div', { class: 'activity' });
-    box.appendChild(el('p', { class: 'hint', text: t('discoverHint') }));
-    function pick(id) { ui.selected = id; ui.notice = ''; render(); var b = document.getElementById('pl-' + id); if (b) b.focus(); }
-    box.appendChild(el('div', { class: 'platewrap' }, [drawObject(o, { labels: 'all', highlight: ui.selected, onLabel: pick })]));
+    box.appendChild(el('div', { class: 'cbrow' }, [
+      el('input', { type: 'checkbox', id: 'recall', checked: ui.recall, onchange: function (e) { ui.recall = e.target.checked; ui.selected = null; render(); } }),
+      el('label', { for: 'recall', text: t('recallMode') })
+    ]));
+    box.appendChild(el('p', { class: 'hint', text: t(ui.recall ? 'recallHint' : 'discoverHint') }));
+    function pick(id) { ui.selected = id; ui.notice = ''; render(); var b = document.getElementById('pl-' + id) || document.getElementById('recall'); if (b) b.focus(); }
+    var plate = ui.recall
+      ? (ui.selected ? { labels: 'some', labelParts: [ui.selected], highlight: ui.selected, onPart: pick } : { labels: 'none', onPart: pick })
+      : { labels: 'all', highlight: ui.selected, onLabel: pick };
+    box.appendChild(el('div', { class: 'platewrap' }, [drawObject(o, plate)]));
     // un clic sur le dessin sélectionne aussi la partie (sans ajouter d'arrêts de tabulation)
-    box.querySelectorAll('g.part').forEach(function (g) { g.addEventListener('click', function () { pick(g.getAttribute('data-part')); }); });
-    var list = el('div', { class: 'partlist', role: 'group', 'aria-label': t('partsList') },
+    if (!ui.recall) box.querySelectorAll('g.part').forEach(function (g) { g.addEventListener('click', function () { pick(g.getAttribute('data-part')); }); });
+    var list = ui.recall ? null : el('div', { class: 'partlist', role: 'group', 'aria-label': t('partsList') },
       o.parts.map(function (p) {
         return el('button', { type: 'button', id: 'pl-' + p.id, class: 'chip' + (ui.selected === p.id ? ' on' : ''), 'aria-pressed': ui.selected === p.id ? 'true' : 'false', text: n(p.name), onclick: function () { pick(p.id); } });
       }));
-    box.appendChild(el('h3', { text: t('partsList') }));
-    box.appendChild(list);
+    if (list) { box.appendChild(el('h3', { text: t('partsList') })); box.appendChild(list); }
     if (ui.selected) {
       var p = K.findPart(o, ui.selected);
       box.appendChild(el('div', { class: 'defcard', style: { borderColor: K.accentOnDark(o.color) } }, [
@@ -289,10 +345,147 @@
     return box;
   }
 
+
+  /* ---------- Niveaux 3 à 6 ---------- */
+  function nextButton(box) {
+    if (finished()) box.appendChild(el('button', { type: 'button', id: 'nextq', class: 'btn primary', text: t('nextQuestion'), onclick: nextQuestion }));
+  }
+  function info(msg) { session.feedback = [msg]; session.status = 'info'; say(msg); render(); }
+
+  /* Niveau 3 : assembler (un menu de définitions par mot) */
+  function renderMatch(o) {
+    var box = el('div', { class: 'activity' }), q = session.match, end = finished();
+    box.appendChild(el('p', { class: 'prompt', text: t('matchPrompt') }));
+    var opts = [['', t('choose')]].concat(q.options.map(function (id) { return [id, n(K.findPart(o, id).def)]; }));
+    var rows = el('div', { class: 'matchrows' });
+    q.rows.forEach(function (id, i) {
+      var f = select('ms' + i, t('matchDefFor', { word: n(K.findPart(o, id).name) }), opts, session.given[id] || '', function (v) { session.given[id] = v; });
+      if (end) f.querySelector('select').disabled = true;
+      rows.appendChild(f);
+    });
+    box.appendChild(rows);
+    if (!end) box.appendChild(el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+      if (q.rows.some(function (id) { return !session.given[id]; })) return info(t('matchIncomplete'));
+      var expected = {}; q.rows.forEach(function (id) { expected[id] = id; });
+      session.matchRes = K.matchResult(session.given, expected);
+      answer(K.validate.match(session.given, expected));
+    } }));
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Niveau 4 : écrire le mot, contrôle indulgent (accents, majuscules, article) */
+  function renderWrite(o) {
+    var box = el('div', { class: 'activity' }), p = K.findPart(o, currentPartId()), end = finished();
+    box.appendChild(counter());
+    box.appendChild(el('p', { class: 'prompt', text: t('writePrompt') }));
+    box.appendChild(el('div', { class: 'platewrap' }, [drawObject(o, { labels: 'some', labelParts: [p.id], mystery: end ? null : p.id, highlight: end ? p.id : null })]));
+    if (!end) {
+      var submit = function (e) {
+        e.preventDefault();
+        if (!K.answerKey(session.typed, S.lang)) return info(t('writeEmpty'));
+        answer(K.validate.typed(session.typed, n(p.name), S.lang));
+      };
+      box.appendChild(el('form', { class: 'row', onsubmit: submit }, [
+        el('div', { class: 'field' }, [
+          el('label', { for: 'writeinp', text: t('writeLabel') }),
+          el('input', { type: 'text', id: 'writeinp', class: 'textin', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: session.typed, oninput: function (e) { session.typed = e.target.value; } })
+        ]),
+        el('button', { type: 'submit', id: 'validate', class: 'btn primary', text: t('validate') })
+      ]));
+      box.appendChild(el('p', { class: 'muted small', text: t('writeIndulgent') }));
+    }
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Niveau 5 : auditer (une définition sur trois est fausse) */
+  function renderAudit(o) {
+    var box = el('div', { class: 'activity' }), item = currentItem(), end = finished();
+    box.appendChild(counter());
+    box.appendChild(el('p', { class: 'prompt', text: t('auditPrompt') }));
+    var list = el('ul', { class: 'auditlist' });
+    item.rows.forEach(function (r, i) {
+      var cls = 'auditrow' + (end && i === item.wrong ? ' bad' : '');
+      list.appendChild(el('li', { class: cls }, [el('strong', { text: t('auditLine', { n: i + 1 }) + ' · ' + n(K.findPart(o, r.part).name) + ' : ' }), n(K.findPart(o, r.defOf).def)]));
+    });
+    box.appendChild(list);
+    if (!end) {
+      var choices = [['', t('choose')]].concat(item.rows.map(function (r, i) { return [String(i), t('auditLine', { n: i + 1 })]; }));
+      var sel = select('auditsel', t('auditChoose'), choices, session.answer === null ? '' : String(session.answer), function (v) { session.answer = v; });
+      box.appendChild(el('div', { class: 'row' }, [sel, el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+        if (session.answer === null || session.answer === '') return info(t('noSelection'));
+        answer(K.validate.single(String(session.answer), String(item.wrong)));
+      } })]));
+    }
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Niveau 6 : transmettre (ordonner les étapes, puis choisir le bon retour à un élève) */
+  function renderTeach(o) {
+    var box = el('div', { class: 'activity' }), item = currentItem(), end = finished();
+    box.appendChild(counter());
+    if (item.kind === 'steps') {
+      box.appendChild(el('p', { class: 'prompt', text: t('teachStepsPrompt') }));
+      var ranks = [['', t('choose')]].concat([1, 2, 3, 4].map(function (k) { return [String(k), String(k)]; }));
+      var rows = el('div', { class: 'matchrows' });
+      item.order.forEach(function (id, i) {
+        var f = select('st' + i, stepText(id), ranks, session.ranks[id] || '', function (v) { session.ranks[id] = v; });
+        if (end) f.querySelector('select').disabled = true;
+        rows.appendChild(f);
+      });
+      box.appendChild(rows);
+      if (!end) box.appendChild(el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+        if (item.order.some(function (id) { return !session.ranks[id]; })) return info(t('matchIncomplete'));
+        session.matchRes = K.matchResult(session.ranks, item.expected);
+        answer(session.matchRes.ok);
+      } }));
+    } else {
+      var said = K.findPart(o, item.said), target = K.findPart(o, item.target);
+      var fs = el('fieldset', { class: 'qcm' }, [el('legend', { text: t('teachFeedbackPrompt', { a: n(said.name), b: n(target.name) }) })]);
+      item.options.forEach(function (id) {
+        var rid = 'fb-' + id;
+        fs.appendChild(el('div', { class: 'cbrow' + (end ? (id === item.good ? ' good' : session.picked === id ? ' bad' : '') : '') }, [
+          el('input', { type: 'radio', name: 'fb', id: rid, checked: session.picked === id, disabled: end, onchange: function () { session.picked = id; } }),
+          el('label', { for: rid, text: feedbackText(id, o, item) })
+        ]));
+      });
+      box.appendChild(fs);
+      if (!end) box.appendChild(el('button', { type: 'button', id: 'validate', class: 'btn primary', text: t('validate'), onclick: function () {
+        if (!session.picked) return info(t('noSelection'));
+        answer(session.picked === item.good);
+      } }));
+    }
+    append(box, feedbackBox());
+    nextButton(box);
+    return box;
+  }
+
+  /* Bilan métacognitif : prévision comparée au résultat, manière de réussir, ce qui a aidé, prochaine révision */
+  function renderBilan(entry) {
+    var kids = [el('h3', { text: t('bilanTitle') })];
+    if (typeof entry.pred === 'number') {
+      kids.push(el('p', { class: 'strong', text: t({ exact: 'calibExact', over: 'calibOver', under: 'calibUnder' }[K.calibrationKind(entry.pred, entry.score)], { pred: entry.pred, score: entry.score }) }));
+    }
+    var hows = [['', t('bilanNone')], ['alone', t('howAlone')], ['helped', t('howHelped')], ['review', t('howReview')]];
+    var helps = [['', t('bilanNone')]].concat(P.strategies.map(function (st) { return [st.id, n(st.label)]; }));
+    kids.push(el('div', { class: 'row' }, [
+      select('bilanhow', t('bilanHow'), hows, entry.bilan || '', function (v) { entry.bilan = v; save(); say(t('bilanSaved')); }),
+      select('bilanhelp', t('bilanHelp'), helps, entry.help || '', function (v) { entry.help = v; save(); say(t('bilanSaved')); })
+    ]));
+    if (entry.review) kids.push(el('p', { class: 'muted', text: t('reviewNext', { date: entry.review.due }) }));
+    return el('div', { class: 'panel bilan', style: { padding: '8px 12px 12px' } }, kids);
+  }
+
   function renderDone(o) {
     var acts = C.activities, i = acts.indexOf(session.act);
     return el('div', { class: 'activity' }, [
       el('p', { class: 'feedback ok strong', text: t('activityDone', { score: session.firstTry, total: session.questions.length }) }),
+      renderBilan(prog(session.objId)[session.act]),
       el('div', { class: 'misconception' }, [el('h3', { text: '⚠ ' + t('misconception') }), el('p', { text: n(o.misconception) })]),
       el('div', { class: 'row' }, [
         el('button', { type: 'button', class: 'btn', id: 'restart', text: t('restart'), onclick: function () { startSession(session.act); render(); } }),
@@ -313,12 +506,26 @@
       el('strong', { text: t('register') + ' : ' }), t('registerObs') + '. ',
       el('strong', { text: t('limit') + ' : ' }), n(o.limit)
     ]));
-    stage.appendChild(select('actsel', t('activity'), C.activities.map(function (a) { return [a, actLabel(a)]; }), ui.act, function (v) { startSession(v); render(); }));
+    stage.appendChild(select('actsel', t('activity'), C.activities.map(function (a) { return [a, actOption(a)]; }), ui.act, function (v) { startSession(v); render(); }));
+    var lv = levelOf(ui.act), rec = P.levels.filter(function (x) { return x.id === K.recommendedLevel(S, S.current, o.id, P.levels); })[0];
+    stage.appendChild(el('p', { class: 'muted small levelinfo' }, [
+      lv ? t('levelGoal', { goal: n(lv.goal) }) + ' ' : '',
+      t('levelRecommended', { n: rec.id, name: n(rec.name) })
+    ]));
+    if (session && !session.done && ui.act !== 'discover' && !session.started) {
+      var total = session.questions.length, opts = [['', t('predictNone')]];
+      for (var k = 0; k <= total; k++) opts.push([String(k), String(k) + ' / ' + total]);
+      stage.appendChild(select('predsel', t('predictLabel'), opts, typeof session.pred === 'number' ? String(session.pred) : '', function (v) { session.pred = v === '' ? null : parseInt(v, 10); }));
+    }
     var body;
     if (ui.act === 'discover' || !session) body = renderDiscover(o);
     else if (session.done) body = renderDone(o);
     else if (session.act === 'show') body = renderShow(o);
     else if (session.act === 'arrow') body = renderArrow(o);
+    else if (session.act === 'match') body = renderMatch(o);
+    else if (session.act === 'write') body = renderWrite(o);
+    else if (session.act === 'audit') body = renderAudit(o);
+    else if (session.act === 'teach') body = renderTeach(o);
     else body = renderCheck(o);
     stage.appendChild(body);
     return stage;
@@ -326,8 +533,8 @@
 
   function badges(objId) {
     var p = prog(objId);
-    var parts = [p.seen ? t('seen') : null].concat(['show', 'arrow', 'check'].map(function (a) { return p[a] && p[a].done ? actLabel(a) + ' ' + p[a].score + '/' + p[a].total : null; }));
-    return parts.filter(Boolean).join(' · ');
+    var nDone = K.GRADED.filter(function (a) { return p[a] && p[a].done; }).length;
+    return [p.seen ? t('seen') : null, nDone ? nDone + ' / ' + K.GRADED.length + ' ' + t('done') : null].filter(Boolean).join(' · ');
   }
 
   function renderGuided() {
@@ -410,6 +617,100 @@
   }
 
   /* ---------- Réglages, profils, sauvegardes ---------- */
+  /* ---------- Mieux apprendre : révisions espacées, justesse des prévisions, conseil d'experts ---------- */
+  function resById(id) { return P.resources.filter(function (r) { return r.id === id; })[0]; }
+  function goReview(item) { S.view = 'guided'; ui.obj = item.obj; ui.selected = null; save(); startSession(item.act); render(); }
+  function renderTips() {
+    var box = el('section', { class: 'tips', 'aria-labelledby': 'tipstitle' });
+    box.appendChild(el('h2', { id: 'tipstitle', text: t('tipsTitle') }));
+    box.appendChild(el('p', { class: 'muted', text: t('tipsIntro') }));
+
+    box.appendChild(el('h3', { text: t('reviewDueTitle') }));
+    var due = K.dueReviews(S, S.current, today(), C.objects);
+    if (!due.length) box.appendChild(el('p', { class: 'feedback info', id: 'reviewnone', text: t('reviewNone') }));
+    else {
+      var ul = el('ul', { class: 'duelist', id: 'duelist' });
+      due.forEach(function (d) {
+        ul.appendChild(el('li', { class: 'duerow' }, [
+          el('span', { text: t('reviewItem', { object: n(obj(d.obj).name), activity: actLabel(d.act), date: d.due }) }),
+          el('button', { type: 'button', class: 'btn', 'data-due': d.obj + '/' + d.act, text: t('reviewGo'), onclick: function () { goReview(d); } })
+        ]));
+      });
+      box.appendChild(ul);
+    }
+
+    box.appendChild(el('h3', { text: t('calibTitle') }));
+    var c = K.calibrationSummary(S, S.current, C.objects);
+    box.appendChild(el('p', { id: 'calibsum', text: c.n ? t('calibSummary', { n: c.n, exact: c.exact, over: c.over, under: c.under }) : t('calibNone') }));
+
+    box.appendChild(el('h3', { text: t('level') + ' 1 → 6' }));
+    var ol = el('ol', { class: 'levellist' });
+    P.levels.forEach(function (lv) {
+      ol.appendChild(el('li', {}, [el('strong', { text: n(lv.name) + ' (' + n(lv.verb) + ') : ' }), n(lv.goal) + ' ', el('span', { class: 'muted', text: '[' + lv.acts.map(actLabel).join(', ') + ']' })]));
+    });
+    box.appendChild(ol);
+
+    box.appendChild(el('h3', { text: t('expertsTitle') }));
+    P.experts.forEach(function (e) {
+      var kids = [
+        el('summary', { text: n(e.name) }),
+        el('p', {}, [el('strong', { text: t('expertPrinciple') + ' : ' }), n(e.principle)]),
+        el('p', {}, [el('strong', { text: t('expertApp') + ' : ' }), n(e.app)]),
+        el('p', { class: 'muted' }, [el('strong', { text: t('limit') + ' : ' }), n(e.limit)])
+      ];
+      if (e.res.length) {
+        kids.push(el('p', { class: 'strong', text: t('expertMore') + ' :' }));
+        kids.push(el('ul', {}, e.res.map(function (id) {
+          var r = resById(id);
+          return el('li', {}, [r.url ? el('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', text: r.title }) : r.title]);
+        })));
+      }
+      box.appendChild(el('details', { class: 'panel expert', id: 'expert-' + e.id }, kids));
+    });
+    return box;
+  }
+
+  /* ---------- Ressources : bibliographie, webographie, vidéographie ---------- */
+  var LIC_KEY = { ccbysa: 'licCcbysa', cc: 'licCc', free: 'licFree', paid: 'licPaid', check: 'licCheck' };
+  var KIND_KEY = { bib: 'kindBib', web: 'kindWeb', video: 'kindVideo' };
+  var TYPE_KEY = { article: 'typeArticle', book: 'typeBook', report: 'typeReport', pdf: 'typePdf', page: 'typePage', video: 'typeVideo' };
+  function renderRes() {
+    var f = ui.resF;
+    function filter(id, label, key, options) {
+      return select(id, label, [['', t('fAll')]].concat(options), f[key], function (v) { f[key] = v; render(); say(t('resCount', { n: K.filterResources(P.resources, f).length })); });
+    }
+    var box = el('section', { class: 'resources', 'aria-labelledby': 'restitle' });
+    box.appendChild(el('h2', { id: 'restitle', text: t('resTitle') }));
+    box.appendChild(el('p', { class: 'muted', text: t('resIntro') }));
+    box.appendChild(el('div', { class: 'controls' }, [
+      filter('fkind', t('fKind'), 'kind', Object.keys(KIND_KEY).map(function (k) { return [k, t(KIND_KEY[k])]; })),
+      filter('flic', t('fLic'), 'lic', Object.keys(LIC_KEY).map(function (k) { return [k, t(LIC_KEY[k])]; })),
+      filter('flevel', t('fLevel'), 'level', [1, 2, 3].map(function (k) { return [String(k), t('resLvl' + k)]; })),
+      filter('flang', t('fLang'), 'lang', [['fr', t('langFr')], ['en', t('langEn')]]),
+      filter('ftheme', t('fTheme'), 'theme', [['lexique', t('themeLexique')], ['apprendre', t('themeApprendre')]])
+    ]));
+    var list = K.filterResources(P.resources, f);
+    box.appendChild(el('p', { class: 'muted', id: 'rescount', text: t('resCount', { n: list.length }) }));
+    if (!list.length) box.appendChild(el('p', { class: 'feedback info', text: t('resNone') }));
+    var ul = el('ul', { class: 'reslist' });
+    list.forEach(function (r) {
+      var badges = [t(KIND_KEY[r.kind]), t(TYPE_KEY[r.type]), t(r.lang === 'fr' ? 'langFr' : 'langEn'), t('resLvl' + r.level), t(r.theme === 'lexique' ? 'themeLexique' : 'themeApprendre')];
+      ul.appendChild(el('li', { class: 'rescard', id: 'res-' + r.id }, [
+        el('h3', { text: r.title, lang: r.lang }),
+        el('p', { class: 'muted small', text: t('resBy', { by: r.by, year: r.year }) + (r.dur ? ' · ' + t('resDuration', { d: r.dur }) : '') }),
+        el('p', { class: 'badges' }, badges.map(function (b) { return el('span', { class: 'badge', text: b }); }).concat([el('span', { class: 'badge lic-' + r.lic, text: t(LIC_KEY[r.lic]) })])),
+        el('p', { text: n(r.note) }),
+        el('p', { class: 'muted small', text: t(r.status === 'cited' ? 'resStatusCited' : 'resStatusSearch', { date: r.seen }) }),
+        r.url
+          ? el('div', { class: 'row' }, [el('a', { class: 'btn', href: r.url, target: '_blank', rel: 'noopener noreferrer', text: t('resOpen') + ' ↗' }), el('code', { class: 'url small', text: r.url })])
+          : el('p', { class: 'muted small', text: t('resNoUrl') })
+      ]));
+    });
+    box.appendChild(ul);
+    box.appendChild(el('p', { class: 'warning', text: t('resLimit') }));
+    return box;
+  }
+
   function applySettings() {
     var h = document.documentElement;
     h.lang = S.lang;
@@ -452,13 +753,14 @@
     reader.readAsArrayBuffer(file);
   }
   function exportCsv() {
-    var rows = [['pseudo', 'piece', 'objet', 'activite', 'vu', 'termine', 'score_premier_coup', 'total']];
+    var rows = [['pseudo', 'piece', 'objet', 'niveau', 'activite', 'vu', 'termine', 'score_premier_coup', 'total', 'prevision', 'bilan', 'aide', 'date', 'prochaine_revision']];
     S.profiles.forEach(function (pr) {
       C.objects.forEach(function (o) {
         var p = (S.progress[pr.id] || {})[o.id] || {};
-        ['show', 'arrow', 'check'].forEach(function (a) {
+        K.GRADED.forEach(function (a) {
           var r = p[a] || {};
-          rows.push([pr.pseudo || t('guest'), room(o.room).name.fr, o.name.fr, a, p.seen ? 1 : 0, r.done ? 1 : 0, r.score === undefined ? '' : r.score, r.total === undefined ? '' : r.total]);
+          rows.push([pr.pseudo || t('guest'), room(o.room).name.fr, o.name.fr, levelOf(a).id, a, p.seen ? 1 : 0, r.done ? 1 : 0, r.score === undefined ? '' : r.score, r.total === undefined ? '' : r.total,
+            r.pred === undefined ? '' : r.pred, r.bilan || '', r.help || '', r.at || '', r.review ? r.review.due : '']);
         });
       });
     });
@@ -521,7 +823,7 @@
           S.current = v; ui.newProfile = false;
           save(); startSession('discover'); render();
         }),
-        select('viewsel', t('view'), [['guided', t('viewGuided')], ['free', t('viewFree')], ['map', t('viewMap')]], S.view, function (v) { S.view = v; ui.freeOpen = false; save(); render(); })
+        select('viewsel', t('view'), [['guided', t('viewGuided')], ['free', t('viewFree')], ['map', t('viewMap')], ['tips', t('viewTips')], ['res', t('viewRes')]], S.view, function (v) { S.view = v; ui.freeOpen = false; save(); render(); })
       ]),
       ui.newProfile ? renderNewProfile() : null,
       el('details', { class: 'panel', id: 'settings', open: ui.settingsOpen }, [
@@ -553,6 +855,8 @@
     root.appendChild(renderHeader());
     var main = el('main', { id: 'main' });
     if (S.view === 'map') { main.appendChild(el('h2', { class: 'sr-only', text: t('viewMap') })); main.appendChild(renderMap()); }
+    else if (S.view === 'tips') main.appendChild(renderTips());
+    else if (S.view === 'res') main.appendChild(renderRes());
     else if (S.view === 'free') main.appendChild(renderFree());
     else main.appendChild(renderGuided());
     root.appendChild(main);

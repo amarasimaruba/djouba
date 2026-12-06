@@ -225,6 +225,178 @@ var CORE = (function () {
     return { options: shuffle(options, rand), answer: good.map(function (p) { return objId + '.' + p.id; }) };
   }
 
+
+  /* ---------- Niveaux 3 à 6 : assembler, écrire, auditer, transmettre ---------- */
+  var GRADED = ['show', 'arrow', 'check', 'match', 'write', 'audit', 'teach'];
+  var REVIEW_DAYS = [1, 3, 7, 14, 30];
+  var ARTICLES = /^(le |la |les |l'|un |une |el |los |las |the |a |an )/;
+  /* Clé de comparaison indulgente : minuscules, sans accents, sans article, espaces unifiés. */
+  function answerKey(str, lang) {
+    var s = String(str === undefined || str === null ? '' : str).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    s = s.replace(/[’‘`]/g, '\'').replace(/\s+/g, ' ').trim();
+    s = s.replace(ARTICLES, '').trim();
+    if (lang === 'ht') s = s.replace(/ (la|a|an|lan|nan|yo)$/, '').trim();
+    return s;
+  }
+  validate.typed = function (given, expectedName, lang) {
+    var g = answerKey(given, lang);
+    return g !== '' && g === answerKey(expectedName, lang);
+  };
+  /* Compare deux tables {clé: valeur} : combien de lignes justes, lesquelles sont fausses. */
+  function matchResult(given, expected) {
+    var wrong = [], total = 0;
+    Object.keys(expected).forEach(function (k) {
+      total += 1;
+      if (given && given[k] !== undefined && given[k] !== '' && given[k] === expected[k]) return;
+      wrong.push(k);
+    });
+    return { right: total - wrong.length, total: total, wrong: wrong, ok: wrong.length === 0 };
+  }
+  validate.match = function (given, expected) { return matchResult(given, expected).ok; };
+
+  /* Niveau 3 : relier jusqu'à 5 mots à leur définition (menus déroulants). */
+  function buildMatchQuestion(obj, rand) {
+    var ids = shuffle(obj.parts.map(function (p) { return p.id; }), rand).slice(0, 5);
+    return { rows: ids, options: shuffle(ids.slice(), rand) };
+  }
+  /* Niveau 4 : écrire le nom de 5 parties au plus. */
+  function buildWriteQuestions(obj, rand) {
+    return shuffle(obj.parts.map(function (p) { return p.id; }), rand).slice(0, 5);
+  }
+  /* Niveau 5 : 3 lignes « mot : définition », une seule fausse (définition d'une 4e partie absente de la liste). */
+  function buildAuditQuestions(obj, rand, count) {
+    var out = [], used = {};
+    for (var q = 0; q < count; q++) {
+      var ids = shuffle(obj.parts.map(function (p) { return p.id; }), rand);
+      var rows = ids.slice(0, 3), donor = ids[3];
+      var key = rows.slice().sort().join() + donor;
+      if (used[key] && q > 0) { ids = ids.slice(1).concat(ids[0]); rows = ids.slice(0, 3); donor = ids[3]; }
+      used[rows.slice().sort().join() + donor] = true;
+      var wrong = Math.floor(rand() * 3);
+      out.push({ rows: rows.map(function (id, i) { return { part: id, defOf: i === wrong ? donor : id }; }), wrong: wrong, donor: donor });
+    }
+    return out;
+  }
+  /* Niveau 6 : 1) ordonner les 4 étapes d'enseignement ; 2) choisir le bon retour à un élève. */
+  function buildTeachQuestions(obj, rand, stepIds, optionIds, goodId) {
+    var ids = shuffle(obj.parts.map(function (p) { return p.id; }), rand);
+    return [
+      { kind: 'steps', order: shuffle(stepIds.slice(), rand), expected: stepIds.reduce(function (m, id, i) { m[id] = String(i + 1); return m; }, {}) },
+      { kind: 'feedback', said: ids[0], target: ids[1], options: shuffle(optionIds.slice(), rand), good: goodId }
+    ];
+  }
+
+  /* ---------- Révision espacée (boîtes de Leitner) et étalonnage ---------- */
+  function dayKey(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function nextReview(prev, score, total, nowMs) {
+    var box = prev && prev.box ? prev.box : 0;
+    box = total > 0 && score / total >= 0.8 ? Math.min(box + 1, REVIEW_DAYS.length) : 1;
+    return { box: box, due: dayKey(nowMs + REVIEW_DAYS[box - 1] * 86400000) };
+  }
+  function dueReviews(state, profileId, today, objects) {
+    var out = [], prog = state.progress[profileId] || {};
+    objects.forEach(function (o) {
+      var po = prog[o.id] || {};
+      GRADED.forEach(function (a) {
+        var r = po[a] && po[a].review;
+        if (r && typeof r.due === 'string' && r.due <= today) out.push({ obj: o.id, act: a, due: r.due, box: r.box });
+      });
+    });
+    return out.sort(function (x, y) { return x.due < y.due ? -1 : x.due > y.due ? 1 : (x.obj + x.act < y.obj + y.act ? -1 : 1); });
+  }
+  function calibrationKind(pred, score) { return pred === score ? 'exact' : pred > score ? 'over' : 'under'; }
+  function calibrationSummary(state, profileId, objects) {
+    var r = { n: 0, exact: 0, over: 0, under: 0 }, prog = state.progress[profileId] || {};
+    objects.forEach(function (o) {
+      GRADED.forEach(function (a) {
+        var e = (prog[o.id] || {})[a];
+        if (e && e.done && typeof e.pred === 'number') { r.n += 1; r[calibrationKind(e.pred, e.score)] += 1; }
+      });
+    });
+    return r;
+  }
+  /* Niveau conseillé : le premier niveau dont une activité n'est pas terminée. */
+  function recommendedLevel(state, profileId, objId, levels) {
+    var po = (state.progress[profileId] || {})[objId] || {};
+    for (var i = 0; i < levels.length; i++) {
+      if (levels[i].acts.some(function (a) { return !(po[a] && po[a].done); })) return levels[i].id;
+    }
+    return levels[levels.length - 1].id;
+  }
+
+  /* ---------- Ressources : filtre par menus déroulants ('' = tout) ---------- */
+  function filterResources(list, f) {
+    return list.filter(function (r) {
+      return (!f.kind || r.kind === f.kind) && (!f.lic || r.lic === f.lic) && (!f.level || String(r.level) === String(f.level)) &&
+        (!f.lang || r.lang === f.lang) && (!f.theme || r.theme === f.theme);
+    });
+  }
+
+  /* ---------- Contrôles du contenu pédagogique (bloquants au build) ---------- */
+  function lintPedago(P, content) {
+    var errors = [];
+    function need4(entry, where) {
+      LANG_IDS.forEach(function (l) {
+        if (!entry || typeof entry[l] !== 'string' || entry[l].trim() === '') errors.push('Traduction manquante [' + l + '] : ' + where);
+      });
+      if (entry && typeof entry.fr === 'string') {
+        var ph = (entry.fr.match(/\{\w+\}/g) || []).sort().join();
+        LANG_IDS.forEach(function (l) {
+          if ((String(entry[l]).match(/\{\w+\}/g) || []).sort().join() !== ph) errors.push('Variables différentes [' + l + '] : ' + where);
+        });
+      }
+    }
+    var acts = content.activities.filter(function (a) { return a !== 'discover'; });
+    var seen = {};
+    if (P.levels.length !== 6) errors.push('Il faut 6 niveaux (débutant à transmetteur)');
+    P.levels.forEach(function (lv, i) {
+      if (lv.id !== i + 1) errors.push('Niveaux non numérotés dans l\'ordre : ' + lv.id);
+      ['name', 'verb', 'goal'].forEach(function (f) { need4(lv[f], 'levels.' + lv.id + '.' + f); });
+      lv.acts.forEach(function (a) {
+        if (acts.indexOf(a) === -1) errors.push('Niveau ' + lv.id + ' : activité inconnue ' + a);
+        if (seen[a]) errors.push('Activité dans deux niveaux : ' + a);
+        seen[a] = true;
+      });
+    });
+    acts.forEach(function (a) { if (!seen[a]) errors.push('Activité sans niveau : ' + a); });
+    P.teachSteps.forEach(function (st) { need4(st.text, 'teachSteps.' + st.id); });
+    if (P.teachSteps.length !== 4) errors.push('Il faut 4 étapes d\'enseignement');
+    var goods = P.feedbackOptions.filter(function (o) { return o.good; });
+    if (goods.length !== 1) errors.push('Il faut exactement 1 bon retour à l\'élève');
+    P.feedbackOptions.forEach(function (o) { need4(o.text, 'feedbackOptions.' + o.id); });
+    P.strategies.forEach(function (st) { need4(st.label, 'strategies.' + st.id); });
+    var resIds = {}, urls = {};
+    var KINDS = ['bib', 'web', 'video'], LICS = ['ccbysa', 'cc', 'free', 'paid', 'check'], THEMES = ['lexique', 'apprendre'];
+    P.resources.forEach(function (r) {
+      if (resIds[r.id]) errors.push('Ressource en double : ' + r.id);
+      resIds[r.id] = true;
+      if (KINDS.indexOf(r.kind) === -1) errors.push('Type de ressource inconnu : ' + r.id);
+      if (LICS.indexOf(r.lic) === -1) errors.push('Licence inconnue : ' + r.id);
+      if (THEMES.indexOf(r.theme) === -1) errors.push('Thème inconnu : ' + r.id);
+      if ([1, 2, 3].indexOf(r.level) === -1) errors.push('Niveau de ressource hors 1 à 3 : ' + r.id);
+      if (['fr', 'en'].indexOf(r.lang) === -1) errors.push('Langue de ressource inconnue : ' + r.id);
+      if (!r.title || !r.by || !r.year) errors.push('Fiche incomplète (titre, auteur, année) : ' + r.id);
+      if (r.url !== null) {
+        if (!/^https:\/\/[^\s]+$/.test(r.url)) errors.push('Adresse non https : ' + r.id);
+        if (urls[r.url]) errors.push('Adresse en double : ' + r.id);
+        urls[r.url] = true;
+      } else if (r.status !== 'cited') errors.push('Ressource sans adresse : seule une ressource « cited » peut en être privée : ' + r.id);
+      if (['search', 'page', 'cited'].indexOf(r.status) === -1) errors.push('Statut inconnu : ' + r.id);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.seen)) errors.push('Date de consultation invalide : ' + r.id);
+      if (r.kind === 'video' && !r.dur) errors.push('Vidéo sans durée : ' + r.id);
+      need4(r.note, 'resources.' + r.id + '.note');
+    });
+    P.experts.forEach(function (e) {
+      ['name', 'principle', 'app', 'limit'].forEach(function (f) { need4(e[f], 'experts.' + e.id + '.' + f); });
+      (e.res || []).forEach(function (id) { if (!resIds[id]) errors.push('Expert ' + e.id + ' : ressource inconnue ' + id); });
+    });
+    if (P.experts.length < 6) errors.push('Il faut au moins 6 experts (neurosciences, mémoire, métacognition, pédagogie, lexique, accessibilité)');
+    if (P.resources.filter(function (r) { return r.kind === 'bib'; }).length < 3) errors.push('Bibliographie trop courte');
+    if (P.resources.filter(function (r) { return r.kind === 'web'; }).length < 3) errors.push('Webographie trop courte');
+    if (P.resources.filter(function (r) { return r.kind === 'video'; }).length < 3) errors.push('Vidéographie trop courte');
+    return errors;
+  }
+
   /* ---------- Contraste et thème sombre ---------- */
   // couleurs du thème (mêmes valeurs que --bg et --plate dans template.html)
   var THEME = { bg: '#121418', plate: '#262A31', lightEdge: '#E8EAED', darkEdge: '#3E2723' };
@@ -457,7 +629,7 @@ var CORE = (function () {
     if (!s || typeof s !== 'object' || s.version !== 1 || !Array.isArray(s.profiles) || !s.profiles.length) return null;
     var out = d;
     if (LANG_IDS.indexOf(s.lang) !== -1) out.lang = s.lang;
-    if (['guided', 'free', 'map'].indexOf(s.view) !== -1) out.view = s.view;
+    if (['guided', 'free', 'map', 'tips', 'res'].indexOf(s.view) !== -1) out.view = s.view;
     out.profiles = s.profiles.filter(function (p) { return p && typeof p.id === 'string'; }).map(function (p) {
       return { id: p.id.slice(0, 40), pseudo: String(p.pseudo || '').slice(0, 40) };
     });
@@ -472,7 +644,7 @@ var CORE = (function () {
   }
   function objProgress(state, profileId, objId) {
     var p = state.progress[profileId] || (state.progress[profileId] = {});
-    return p[objId] || (p[objId] = { seen: false, show: null, arrow: null, check: null });
+    return p[objId] || (p[objId] = { seen: false, show: null, arrow: null, check: null, match: null, write: null, audit: null, teach: null });
   }
 
   return {
@@ -482,6 +654,10 @@ var CORE = (function () {
     validate: validate, createAttempt: createAttempt, submitAttempt: submitAttempt, canShowSolution: canShowSolution,
     roomNames: roomNames, buildShowQuestions: buildShowQuestions, buildArrowQuestions: buildArrowQuestions, buildCheckQuestion: buildCheckQuestion,
     contrastRatio: contrastRatio, textOn: textOn, lint: lint,
+    GRADED: GRADED, REVIEW_DAYS: REVIEW_DAYS, answerKey: answerKey, matchResult: matchResult,
+    buildMatchQuestion: buildMatchQuestion, buildWriteQuestions: buildWriteQuestions, buildAuditQuestions: buildAuditQuestions, buildTeachQuestions: buildTeachQuestions,
+    dayKey: dayKey, nextReview: nextReview, dueReviews: dueReviews, calibrationKind: calibrationKind, calibrationSummary: calibrationSummary, recommendedLevel: recommendedLevel,
+    filterResources: filterResources, lintPedago: lintPedago,
     THEME: THEME, mix: mix, accentOnDark: accentOnDark, partEdge: partEdge,
     openStore: openStore, memoryStore: memoryStore,
     crc32: crc32, makeZip: makeZip, readZip: readZip, utf8: utf8, fromUtf8: fromUtf8,

@@ -20,6 +20,12 @@ https://claude.ai/artifact/JWZAMSEwfzAzGLxj9Z61uQ
 
 `npm run build` produit les deux versions : `dist/dictionnaire-visuel-maison.html` (hors ligne) et `dist/en-ligne/dictionnaire-visuel-maison.html` (à publier).
 
+## Niveaux, apprendre à apprendre et ressources
+- Six niveaux sur chaque objet : débutant (choisir), intermédiaire 1 (trier), intermédiaire 2 (assembler), sous-expert (écrire), expert (auditer), transmetteur (enseigner). Menu « Activité » : `Niveau N · nom : activité`.
+- Avant une activité : prévision facultative du score. Après : bilan (comment, ce qui a aidé), justesse de la prévision, prochaine révision.
+- Affichage « Mieux apprendre » : révisions dues (boîtes de Leitner), justesse des prévisions, conseil d'experts.
+- Affichage « Ressources » : bibliographie, webographie, vidéographie avec filtres. Les liens demandent Internet ; l'appli reste hors ligne.
+
 ## Activités (par objet)
 1. **Découvrir** : planche fléchée complète. Toucher un mot ou une partie affiche sa définition et permet de l'écouter (si l'appareil a une voix pour la langue).
 2. **Montre-moi** : un mot est donné, l'élève touche la bonne partie du dessin.

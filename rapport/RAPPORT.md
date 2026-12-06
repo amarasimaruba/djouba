@@ -1,4 +1,20 @@
-# Rapport de livraison : dictionnaire visuel « la maison » (v0.3.0)
+# Rapport de livraison : dictionnaire visuel « la maison » (v0.4.0)
+
+## Nouveautés de la v0.4.0
+- **Six niveaux, du débutant au transmetteur**, sur chaque objet : 1 choisir (Montre-moi, Nomme la flèche), 2 trier (cases à cocher), 3 assembler (un menu de définitions par mot), 4 écrire (contrôle indulgent : accents, majuscules, article), 5 auditer (une définition fausse sur trois), 6 transmettre (ordonner les 4 étapes d'enseignement du vocabulaire, puis choisir le bon retour à un élève). Chaque activité garde les deux aides avant la solution. Aucun niveau n'est verrouillé ; l'appli conseille le prochain.
+- **Métacognition** : prévision facultative du score avant l'activité, comparée au résultat ; bilan « comment ai-je réussi » et « qu'est-ce qui m'a aidé » ; synthèse de la justesse des prévisions.
+- **Neurosciences et mémoire** : mode rappel (noms cachés, effet de test), révision espacée en boîtes de Leitner (1, 3, 7, 14, 30 jours après une réussite d'au moins 80 %, sinon le lendemain), liste « À revoir aujourd'hui ».
+- **Mieux apprendre** : conseil de 6 experts (neurosciences cognitives, mémoire, métacognition, pédagogue, didactique du vocabulaire, accessibilité et éthique), chacun avec ce que dit la recherche, son usage dans l'appli et sa limite.
+- **Ressources** : 18 fiches (6 bibliographie, 7 webographie, 5 vidéographie) avec filtres déroulants (type, licence, niveau, langue, thème), licence, durée et statut de vérification. Une seule référence payante, sans adresse (citée, non ouverte).
+- Export CSV enrichi (niveau, prévision, bilan, aide, date, prochaine révision).
+- Tests : 14 + 15 + 16 + 21 + 3 en jsdom, 20 en Chromium (axe avec contraste, ordinateur et mobile 390 px).
+
+### Limites de cette version
+- Les ressources ont été vues dans des résultats de recherche le 2026-12-06, pas ouvertes une à une ; les licences marquées « à vérifier » le sont vraiment. Seul le Wiktionnaire est annoncé sous CC BY-SA (mention lue sur la page). Aucune vidéo libre de droit sur le vocabulaire de la maison n'a été trouvée ; la liste est plus courte que les 8 à 15 entrées visées par rubrique.
+- Le vocabulaire propre au lycée (architecture, construction) n'est pas ajouté : les niveaux 4 à 6 travaillent sur le même lexique de la maison. Les guides Éduscol cités visent la maternelle et le cycle 2.
+- Les intervalles de révision sont un choix simple, non individualisé. L'entrelacement (mélange d'objets dans une même séance) n'est pas fait. Les bilans sont déclaratifs.
+- La carte mentale n'a pas de branches bibliographie ou webographie : elles sont dans la vue « Ressources ».
+- Les textes kréyòl, anglais et espagnol des nouveautés sont des traductions automatiques [auto].
 
 ## Nouveautés de la v0.3.0
 - Thème sombre partout : fond sombre, texte clair (vue guidée, galerie, carte mentale, exercices, panneaux, planches de dessin). Le contraste renforcé passe en noir pur et blanc.

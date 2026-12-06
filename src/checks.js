@@ -1,9 +1,10 @@
 /* Contrôles bloquants exécutés par build.js : le build échoue si l'un d'eux échoue. */
 var CORE = require('./core.js');
 var CONTENT = require('./content.js');
+var PEDAGO = require('./pedagogie.js');
 
 function run(sources) {
-  var errors = CORE.lint(CONTENT);
+  var errors = CORE.lint(CONTENT).concat(CORE.lintPedago(PEDAGO, CONTENT));
 
   // Chaque bonne réponse doit être acceptée par son validateur (et une mauvaise refusée).
   CONTENT.objects.forEach(function (o) {
@@ -34,7 +35,8 @@ function run(sources) {
     var src = sources[name];
     if (/<\/script/i.test(src)) errors.push('« </script » interdit dans ' + name);
     if (/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\s*\(/.test(src) || /new\s+(XMLHttpRequest|WebSocket|EventSource)/.test(src)) errors.push('Appel réseau interdit dans ' + name);
-    var urls = (src.match(/https?:\/\/[^\s'")]+/g) || []).filter(function (u) { return u.indexOf('http://www.w3.org/2000/svg') !== 0; });
+    // seules les fiches de ressources (pedagogie.js) ont le droit de contenir des adresses https, jamais http
+    var urls = (src.match(/https?:\/\/[^\s'")]+/g) || []).filter(function (u) { return u.indexOf('http://www.w3.org/2000/svg') !== 0 && !(name === 'pedagogie.js' && /^https:/.test(u)); });
     if (urls.length) errors.push('Adresse externe dans ' + name + ' : ' + urls.join(', '));
     if (/\.innerHTML\s*=|insertAdjacentHTML|document\.write/.test(src)) errors.push('HTML injecté interdit (utiliser textContent) dans ' + name);
   });
