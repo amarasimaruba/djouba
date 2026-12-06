@@ -1,6 +1,6 @@
 /* Service worker : garde les fichiers de l'appli sur l'appareil pour qu'elle s'ouvre sans Internet.
  * Il ne demande que des fichiers du même site ; aucune donnée de l'élève n'est envoyée. */
-var CACHE = 'dico-maison-0.4.0';
+var CACHE = 'dico-maison-0.4.1';
 var FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

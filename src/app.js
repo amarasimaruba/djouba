@@ -65,16 +65,61 @@
     var said = K.findPart(o, item.said), target = K.findPart(o, item.target);
     return K.fmt(n(opt.text), { a: n(said.name), b: n(target.name), def: n(said.def) });
   }
+  /* ---------- Son : lecture à voix haute (dépend du navigateur et de l'appareil) ---------- */
+  function synth() { return typeof window !== 'undefined' && window.speechSynthesis ? window.speechSynthesis : null; }
+  function voiceList() { var sy = synth(); return sy ? (sy.getVoices() || []) : []; }
+  function langPrefix() { return C.langs.filter(function (l) { return l.id === S.lang; })[0].speech.split('-')[0]; }
+  function voicesFor(prefix) { return voiceList().filter(function (v) { return v.lang && v.lang.toLowerCase().replace('_', '-').indexOf(prefix) === 0; }); }
+  function pickVoice() {
+    var saved = S.settings.voice && S.settings.voice[S.lang];
+    var chosen = saved ? voiceList().filter(function (v) { return v.voiceURI === saved; })[0] : null;
+    return chosen || voicesFor(langPrefix())[0] || null;
+  }
+  // Chrome et Brave chargent la liste des voix après le démarrage : on l'attend (1,5 s au plus)
+  function withVoices(cb) {
+    var sy = synth();
+    if (voiceList().length) return cb();
+    var done = false;
+    function go() { if (done) return; done = true; if (sy.removeEventListener) sy.removeEventListener('voiceschanged', go); cb(); }
+    if (sy.addEventListener) sy.addEventListener('voiceschanged', go);
+    setTimeout(go, 1500);
+  }
+  function soundNotice(msg) { ui.notice = msg; say(msg); render(); }
   function speak(text) {
-    var lang = C.langs.filter(function (l) { return l.id === S.lang; })[0];
-    var synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-    var voices = synth ? synth.getVoices() : [];
-    var prefix = lang.speech.split('-')[0];
-    var voice = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(prefix) === 0; })[0];
-    if (!synth || !voice) { say(t('noVoice')); ui.notice = t('noVoice'); render(); return; }
-    var u = new SpeechSynthesisUtterance(text);
-    u.voice = voice; u.lang = voice.lang; u.rate = 0.85;
-    synth.cancel(); synth.speak(u);
+    var sy = synth();
+    if (!sy) return soundNotice(t('soundNone'));
+    withVoices(function () {
+      var voice = pickVoice();
+      if (!voice) return soundNotice(t('soundNoVoiceLang'));
+      var u = new SpeechSynthesisUtterance(text);
+      u.voice = voice; u.lang = voice.lang; u.rate = 0.85;
+      sy.cancel(); sy.speak(u);
+    });
+  }
+  function renderSound() {
+    var kids = [el('h2', { text: t('soundTitle') })];
+    if (!synth()) {
+      kids.push(el('p', { class: 'soundmsg ko', id: 'soundstatus', text: t('soundNone') }));
+      return el('div', { class: 'soundbox' }, kids);
+    }
+    var mine = voicesFor(langPrefix()), mineIds = mine.map(function (v) { return v.voiceURI; });
+    var others = voiceList().filter(function (v) { return mineIds.indexOf(v.voiceURI) === -1; });
+    function opt(v) { return [v.voiceURI, v.name + ' (' + v.lang + ')']; }
+    var options = [[ '', t('soundAuto') ]];
+    if (mine.length) options.push({ group: t('soundLangVoices'), options: mine.map(opt) });
+    if (others.length) options.push({ group: t('soundOtherVoices'), options: others.map(opt) });
+    var current = pickVoice();
+    kids.push(el('p', { id: 'soundstatus', class: 'soundmsg ' + (current ? 'ok' : 'ko'), text: current ? t('soundOk', { name: current.name }) : t('soundNoVoiceLang') }));
+    kids.push(el('div', { class: 'row' }, [
+      select('voicesel', t('soundVoice'), options, (S.settings.voice && S.settings.voice[S.lang]) || '', function (v) {
+        if (!S.settings.voice) S.settings.voice = {};
+        if (v) S.settings.voice[S.lang] = v; else delete S.settings.voice[S.lang];
+        save(); render();
+      }),
+      el('button', { type: 'button', class: 'btn', id: 'soundtest', text: '🔊 ' + t('soundTest'), onclick: function () { speak(t('soundSample')); } })
+    ]));
+    kids.push(el('p', { class: 'muted small', text: t('soundHelp') }));
+    return el('div', { class: 'soundbox' }, kids);
   }
 
   /* ---------- Dessin d'un objet ---------- */
@@ -829,7 +874,8 @@
       el('details', { class: 'panel', id: 'settings', open: ui.settingsOpen }, [
         el('summary', { text: t('settings'), onclick: function () { ui.settingsOpen = !ui.settingsOpen; } }),
         select('sizesel', t('textSize'), [['normal', t('sizeNormal')], ['large', t('sizeLarge')], ['xlarge', t('sizeXLarge')]], S.settings.size, function (v) { S.settings.size = v; save(); render(); }),
-        toggle('dys', 'dyslexia'), toggle('hc', 'contrast'), toggle('noanim', 'noAnim')
+        toggle('dys', 'dyslexia'), toggle('hc', 'contrast'), toggle('noanim', 'noAnim'),
+        renderSound()
       ]),
       el('details', { class: 'panel', id: 'datapanel', open: ui.dataOpen }, [
         el('summary', { text: t('progress') + ' · ' + t('data'), onclick: function () { ui.dataOpen = !ui.dataOpen; } }),
@@ -871,6 +917,7 @@
 
   function boot() {
     root = document.getElementById('app');
+    if (synth() && synth().addEventListener) synth().addEventListener('voiceschanged', function () { if (ui.settingsOpen) render(); });
     live = document.getElementById('live');
     render();
     K.openStore('dictionnaire-visuel-maison').then(function (s) {

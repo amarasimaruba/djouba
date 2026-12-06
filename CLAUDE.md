@@ -18,6 +18,7 @@ Offline, single-file educational app: a French "visual dictionary" of the house 
 - `src/core.js` (`CORE`): i18n helpers, geometry (`partAt` = topmost part), label layout, validators, attempt engine (hint1 → hint2 → solution after 3 fails), linter, IndexedDB store with memory fallback, store-only ZIP, CSV.
 - `src/pedagogie.js` (`PEDAGO`): 6 niveaux (`levels`, chaque activité notée dans un seul niveau), étapes et retours du niveau 6, stratégies du bilan, 6 experts, ressources. Seul fichier autorisé à contenir des adresses https (le build refuse toute autre adresse). Une ressource sans adresse doit avoir le statut `cited`; ne jamais inventer titre, auteur, licence ou URL (`CORE.lintPedago`).
 - `src/mindmap.js` (`MINDMAP`): draggable 3-level mind map (rooms → objects → parts, one expanded path), radial layout by equal arc length + overlap relaxation, info panel inside the frame.
+- Son : `speak` choisit la voix par langue (`settings.voice`), attend `voiceschanged`; panneau `renderSound` dans les réglages. Ne jamais publier pour résoudre un problème de son : l'utilisateur ouvre le fichier hors ligne dans le navigateur qui a des voix.
 - `src/app.js`: full re-render UI built with `textContent` only (never innerHTML).
 
 ## Conventions

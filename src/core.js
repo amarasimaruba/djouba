@@ -621,7 +621,7 @@ var CORE = (function () {
       current: 'p1',
       profiles: [{ id: 'p1', pseudo: '' }],
       progress: {},
-      settings: { size: 'normal', dyslexia: false, contrast: false, noAnim: false }
+      settings: { size: 'normal', dyslexia: false, contrast: false, noAnim: false, voice: {} }
     };
   }
   function sanitizeState(s) {
@@ -639,6 +639,10 @@ var CORE = (function () {
     if (s.settings && typeof s.settings === 'object') {
       out.settings.size = ['normal', 'large', 'xlarge'].indexOf(s.settings.size) !== -1 ? s.settings.size : 'normal';
       ['dyslexia', 'contrast', 'noAnim'].forEach(function (k) { out.settings[k] = !!s.settings[k]; });
+      // voix choisie par langue (identifiant donné par le navigateur : texte court seulement)
+      if (s.settings.voice && typeof s.settings.voice === 'object') {
+        LANG_IDS.forEach(function (l) { if (typeof s.settings.voice[l] === 'string' && s.settings.voice[l].length < 200) out.settings.voice[l] = s.settings.voice[l]; });
+      }
     }
     return out;
   }

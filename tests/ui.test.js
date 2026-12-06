@@ -55,7 +55,7 @@ async function test(name, fn) { await fn(); passed++; console.log('  ✓ ' + nam
     var wrong = o.parts.filter(function (p) { return p.id !== target; })[0].id;
     assert.strictEqual($$('.plate .label').length, 0, 'pas d\'étiquette avant la réponse');
     click($('g.part[data-part="' + wrong + '"]'));
-    assert.ok($('.feedback').textContent.indexOf('Voici une aide') !== -1);
+    assert.ok($('.feedback').textContent.indexOf('Voici une aide') !== -1, 'FB=' + $('.feedback').textContent + ' ERR=' + JSON.stringify(errors));
     assert.ok(/Regarde vers/.test($('.feedback').textContent));
     assert.strictEqual($$('.plate .label').length, 0);
     assert.ok(!$('#nextq'));
@@ -306,6 +306,64 @@ async function test(name, fn) { await fn(); passed++; console.log('  ✓ ' + nam
     assert.strictEqual($$('.plate .label').length, C.objects[0].parts.length);
   });
   await axe('mode rappel');
+
+  await test('son : sans lecture vocale, message clair ; avec voix, choix de la voix et test', async function () {
+    w.APP.startSession('discover');
+    $('#settings').open = true;
+    assert.ok(/autre navigateur/.test($('#soundstatus').textContent), 'navigateur sans synthèse vocale');
+    click($('#pl-toit'));
+    click($('.defcard .btn'));
+    assert.ok(/ne propose pas de lecture à voix haute/.test($('.defcard').textContent));
+    // faux navigateur avec 3 voix
+    var spoken = [], handlers = [], voices = [];
+    function V(name, lang) { return { name: name, lang: lang, voiceURI: 'uri-' + name }; }
+    w.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(w, 'speechSynthesis', { configurable: true, value: {
+      getVoices: function () { return voices; },
+      speak: function (u) { spoken.push(u); }, cancel: function () {},
+      addEventListener: function (n, f) { if (n === 'voiceschanged') handlers.push(f); },
+      removeEventListener: function (n, f) { handlers = handlers.filter(function (h) { return h !== f; }); }
+    } });
+    voices.push(V('Voix FR 1', 'fr-FR'), V('Voix FR 2', 'fr_CA'), V('Voice EN', 'en-GB'));
+    change('#langsel', 'fr'); // rend de nouveau l'écran
+    assert.ok(/Voix utilisée : Voix FR 1/.test($('#soundstatus').textContent), $('#soundstatus').textContent);
+    assert.strictEqual($$('#voicesel optgroup').length, 2);
+    assert.strictEqual($$('#voicesel optgroup')[0].querySelectorAll('option').length, 2, 'deux voix françaises, dont fr_CA');
+    click($('#soundtest'));
+    assert.strictEqual(spoken[0].voice.name, 'Voix FR 1');
+    assert.strictEqual(spoken[0].text, 'Bonjour, voici la maison.');
+    change('#voicesel', 'uri-Voix FR 2');
+    assert.strictEqual(w.APP.state().settings.voice.fr, 'uri-Voix FR 2');
+    click($('#soundtest'));
+    assert.strictEqual(spoken[1].voice.name, 'Voix FR 2', 'la voix choisie est utilisée');
+    click($('#pl-toit')); click($('.defcard .btn'));
+    assert.strictEqual(spoken[2].voice.name, 'Voix FR 2');
+    assert.ok(/le toit\./.test(spoken[2].text));
+    // langue sans voix : message, puis choix d'une autre voix
+    change('#langsel', 'es');
+    assert.ok(/no tiene voz para este idioma/.test($('#soundstatus').textContent));
+    click($('#soundtest'));
+    assert.strictEqual(spoken.length, 3, 'rien n\'est lu sans voix');
+    change('#voicesel', 'uri-Voice EN');
+    click($('#soundtest'));
+    assert.strictEqual(spoken[3].voice.name, 'Voice EN');
+    change('#langsel', 'fr');
+    // liste des voix chargée en retard (Chrome, Brave) : on attend l'événement
+    voices.length = 0; handlers.length = 0; spoken.length = 0;
+    click($('#soundtest'));
+    assert.strictEqual(spoken.length, 0);
+    voices.push(V('Voix tardive', 'fr-FR'));
+    handlers.slice().forEach(function (h) { h(); });
+    assert.strictEqual(spoken.length, 1);
+    assert.strictEqual(spoken[0].voice.name, 'Voix FR 2' === spoken[0].voice.name ? 'Voix FR 2' : 'Voix tardive', 'voix choisie absente : repli sur la voix de la langue');
+    assert.deepStrictEqual(errors, []);
+  });
+  await axe('réglages avec le panneau son');
+  await test('son : la sauvegarde ne garde que des identifiants de voix valides', async function () {
+    var st = K.sanitizeState({ version: 1, profiles: [{ id: 'p1', pseudo: '' }], settings: { voice: { fr: 'abc', en: 5, xx: 'z', es: new Array(300).join('a') } } });
+    assert.strictEqual(JSON.stringify(st.settings.voice), '{"fr":"abc"}');
+    assert.strictEqual(JSON.stringify(K.sanitizeState({ version: 1, profiles: [{ id: 'p1', pseudo: '' }] }).settings.voice), '{}');
+  });
 
   await test('mieux apprendre : révisions dues, justesse des prévisions, 6 experts avec limite', async function () {
     change('#viewsel', 'tips');

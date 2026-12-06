@@ -23,6 +23,10 @@ https://claude.ai/artifact/JWZAMSEwfzAzGLxj9Z61uQ
 ## Version web installable (dans Brave, Chrome, Firefox…)
 `dist/web/` contient une version à héberger sur n'importe quel site statique en HTTPS. Une fois ouverte une première fois, elle se garde sur l'appareil et s'ouvre sans Internet ; le menu du navigateur propose « Installer » ou « Ajouter à l'écran d'accueil ». Les données de l'élève restent sur l'appareil. Elle n'est pas encore mise en ligne.
 
+## Le son (bouton « Écouter »)
+
+La lecture à voix haute dépend du navigateur et des voix installées sur l'appareil : elle marche dans certains navigateurs et pas dans d'autres. Aucune publication en ligne n'est nécessaire : ouvre le fichier `dist/dictionnaire-visuel-maison.html` directement avec le navigateur où tu entends le son (« Ouvrir avec… »). Dans les réglages, le panneau « Son » dit si le navigateur sait lire, quelle voix sert pour la langue choisie, permet de choisir une autre voix (retenue par langue) et d'essayer le son.
+
 ## Niveaux, apprendre à apprendre et ressources
 - Six niveaux sur chaque objet : débutant (choisir), intermédiaire 1 (trier), intermédiaire 2 (assembler), sous-expert (écrire), expert (auditer), transmetteur (enseigner). Menu « Activité » : `Niveau N · nom : activité`.
 - Avant une activité : prévision facultative du score. Après : bilan (comment, ce qui a aidé), justesse de la prévision, prochaine révision.

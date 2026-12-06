@@ -1,4 +1,8 @@
-# Rapport de livraison : dictionnaire visuel « la maison » (v0.4.0)
+# Rapport de livraison : dictionnaire visuel « la maison » (v0.4.1)
+
+## Nouveautés de la v0.4.1
+
+- Son : panneau « Son » dans les réglages (état de la lecture vocale, choix de la voix par langue, test), attente du chargement des voix, messages clairs quand le navigateur n'a pas de voix. Conseil : ouvrir le fichier hors ligne dans le navigateur qui a du son.
 
 ## Nouveautés de la v0.4.0
 - **Six niveaux, du débutant au transmetteur**, sur chaque objet : 1 choisir (Montre-moi, Nomme la flèche), 2 trier (cases à cocher), 3 assembler (un menu de définitions par mot), 4 écrire (contrôle indulgent : accents, majuscules, article), 5 auditer (une définition fausse sur trois), 6 transmettre (ordonner les 4 étapes d'enseignement du vocabulaire, puis choisir le bon retour à un élève). Chaque activité garde les deux aides avant la solution. Aucun niveau n'est verrouillé ; l'appli conseille le prochain.

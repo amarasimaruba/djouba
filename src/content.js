@@ -199,6 +199,17 @@ var CONTENT = (function () {
     typePage: L("page web", "paj wèb", "web page", "página web"),
     typeVideo: L("vidéo", "videyo", "video", "vídeo"),
     colLevelAct: L("Niveau et activité", "Nivo ak aktivite", "Level and activity", "Nivel y actividad"),
+    soundTitle: L("Son (lecture à voix haute)", "Son (lekti an vwa wo)", "Sound (reading aloud)", "Sonido (lectura en voz alta)"),
+    soundNone: L("Ce navigateur ne propose pas de lecture à voix haute. Ouvre le fichier de l'appli dans un autre navigateur : celui où tu entends le son.", "Navigatè sa a pa ofri lekti an vwa wo. Louvri fichye aplikasyon an nan yon lòt navigatè : sa kote ou tande son an.", "This browser has no read-aloud feature. Open the app file in another browser: the one where you hear sound.", "Este navegador no ofrece lectura en voz alta. Abre el archivo de la aplicación en otro navegador: el que sí tiene sonido."),
+    soundNoVoiceLang: L("Ce navigateur n'a aucune voix pour cette langue. Choisis une autre voix dans le menu, ou ouvre l'appli dans un autre navigateur.", "Navigatè sa a pa gen vwa pou lang sa a. Chwazi yon lòt vwa nan meni an, oswa louvri aplikasyon an nan yon lòt navigatè.", "This browser has no voice for this language. Pick another voice in the menu, or open the app in another browser.", "Este navegador no tiene voz para este idioma. Elige otra voz en el menú o abre la aplicación en otro navegador."),
+    soundOk: L("Voix utilisée : {name}", "Vwa k ap itilize : {name}", "Voice in use: {name}", "Voz en uso: {name}"),
+    soundVoice: L("Voix", "Vwa", "Voice", "Voz"),
+    soundAuto: L("Automatique", "Otomatik", "Automatic", "Automática"),
+    soundLangVoices: L("Voix pour cette langue", "Vwa pou lang sa a", "Voices for this language", "Voces para este idioma"),
+    soundOtherVoices: L("Autres voix (la prononciation peut être fausse)", "Lòt vwa (pwononsyasyon an ka move)", "Other voices (pronunciation may be wrong)", "Otras voces (la pronunciación puede ser incorrecta)"),
+    soundTest: L("Tester le son", "Teste son an", "Test the sound", "Probar el sonido"),
+    soundSample: L("Bonjour, voici la maison.", "Bonjou, men kay la.", "Hello, this is the house.", "Hola, esta es la casa."),
+    soundHelp: L("Si tu n'entends rien : monte le volume de l'appareil, puis essaie un autre navigateur. Le son dépend du navigateur et de l'appareil.", "Si ou pa tande anyen : monte volim aparèy la, apre sa eseye yon lòt navigatè. Son an depann de navigatè a ak aparèy la.", "If you hear nothing: turn up the device volume, then try another browser. Sound depends on the browser and the device.", "Si no oyes nada: sube el volumen del dispositivo y prueba otro navegador. El sonido depende del navegador y del dispositivo."),
     footer: L('Fonctionne sans Internet. Aucune donnée n\'est envoyée.', 'Mache san Entènèt. Okenn done pa voye.', 'Works offline. No data is sent.', 'Funciona sin Internet. No se envía ningún dato.')
   };
 
